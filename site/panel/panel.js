@@ -90,6 +90,8 @@ let shipmentPackages;
 
 const hasPackage = order => Boolean(order.shalom_mercaderia && order.shalom_cantidad);
 const isReady = order => hasPackage(order) && Boolean(order.shalom_destino) && !order.despachado_en;
+const isAerial = order => order.via_shalom === 'aereo';
+const isExportable = order => isReady(order) && !isAerial(order);
 const canPrepare = order => !order.despachado_en && !hasPackage(order);
 const orderStage = order => order.despachado_en ? 'enviado' : hasPackage(order) ? 'preparado' : 'recibido';
 const hasFilter = () => Boolean(search.value.trim() || regionFilter.value || channelFilter.value || filterStage || filterDate.period);
@@ -188,9 +190,11 @@ function updateSelection() {
   sendBatch.hidden = !ready;
   sendBatch.disabled = loading;
   sendBatch.querySelector('span').textContent = `Marcar enviados (${ready})`;
-  exportButton.hidden = !ready;
-  exportButton.disabled = exporting || loading || !ready;
-  exportButton.querySelector('span').textContent = `Exportar Excel (${ready})`;
+  const exportable = selection.filter(isExportable).length;
+  exportButton.hidden = !exportable;
+  exportButton.disabled = exporting || loading || !exportable;
+  exportButton.querySelector('span').textContent = `Exportar Excel (${exportable})`;
+  byId('lote-aereo').hidden = !selection.some(order => isAerial(order) && isReady(order));
 }
 
 function updateFilterControls() {
@@ -319,7 +323,14 @@ function renderOrder(order) {
   }
   recipient.append(recipientDetails);
   cardField(recipient, 'recipient', 'person', 'Destinatario');
-  cardField(textCell(row, order.agencia, order.shalom_ubicacion || order.departamento), 'destination', 'pin', 'Agencia de destino');
+  const destination = textCell(row, order.agencia, order.shalom_ubicacion || order.departamento);
+  if (isAerial(order)) {
+    const via = document.createElement('span');
+    via.className = 'order-via';
+    via.textContent = 'Shalom aéreo';
+    destination.append(via);
+  }
+  cardField(destination, 'destination', 'pin', 'Agencia de destino');
   const bundles = packagesOf(order);
   const units = bundles.reduce((total, bundle) => total + bundle.cantidad, 0);
   const size = bundles.length > 1 ? `${bundles.length} tamaños` : order.shalom_mercaderia || 'Sin preparar';
@@ -507,6 +518,8 @@ function editOrder(order) {
   byId('pedido-destinatario').textContent = order.nombre;
   byId('pedido-documento').textContent = `${tipoDocumento(order.dni)} ${order.dni} · ${phoneLabel(order.celular)}`;
   byId('destino-no-exportable').hidden = Boolean(order.shalom_destino);
+  byId('pedido-via-aerea').hidden = !isAerial(order);
+  byId('pedido-via-nota').hidden = !isAerial(order) || sent;
   const [first, ...others] = packagesOf(order);
   form.elements.mercaderia.value = first?.mercaderia || '';
   form.elements.cantidad.value = first?.cantidad ?? 1;
@@ -897,7 +910,7 @@ form.addEventListener('submit', async event => {
 });
 
 exportButton.addEventListener('click', () => {
-  const batch = [...selected.values()].filter(isReady);
+  const batch = [...selected.values()].filter(isExportable);
   if (!batch.length) return;
   const rowCount = batch.reduce((total, order) => total + packagesOf(order).length, 0);
   if (rowCount > catalog.maximo) {

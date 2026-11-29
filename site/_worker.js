@@ -23,7 +23,7 @@ const orderChannels = ['tiktok', 'compra_web', 'formulario'];
 const orderColumns = `id,codigo,creado_en,agencia,departamento,direccion,nombre,dni,celular,shalom_mercaderia,shalom_cantidad,
   shalom_contacto_doc,shalom_contacto_telefono,shalom_grr,shalom_medidas,shalom_bultos,despachado_en,notificar_whatsapp,
   CASE WHEN solicitud LIKE 'jumpseller:%' THEN '#' || substr(solicitud, 12) ELSE codigo END AS numero_pedido,
-  ${orderChannel} AS canal,
+  ${orderChannel} AS canal, via_shalom,
   whatsapp_preparado_en, (SELECT estado FROM avisos_whatsapp WHERE pedido_id = pedidos_despacho.id) AS aviso_whatsapp`;
 const shipmentMessage = '🎉 ¡Buenas noticias!\n\n📦 Tu pedido ya está en SHALOM, listo para ser enviado. 🚚\n\n💚 ¡Gracias por comprar en YIWU CENTER!';
 const orderPageSizes = ['25', '50', '100'];
@@ -79,11 +79,15 @@ async function customerCatalog(env, pageUrl) {
   return JSON.parse(source.slice(source.indexOf('{'), source.lastIndexOf('}') + 1));
 }
 
+function servesVia(proName, detail, via) {
+  return Boolean(proName) && (via === 'aereo' ? detail.aereo === true : detail.terrestre !== false);
+}
+
 async function catalogContainsOrder(env, pageUrl, order) {
   const catalog = await customerCatalog(env, pageUrl);
   if (!Object.hasOwn(catalog, order.departamento)) return false;
-  return catalog[order.departamento].some(([name, address, proName]) =>
-    Boolean(proName) && cleanText(name) === order.agencia && cleanText(address) === order.direccion
+  return catalog[order.departamento].some(([name, address, proName, detail = {}]) =>
+    servesVia(proName, detail, order.via_shalom) && cleanText(name) === order.agencia && cleanText(address) === order.direccion
   );
 }
 
@@ -98,9 +102,11 @@ async function panelCatalog(env, pageUrl) {
   for (const [department, entries] of Object.entries(directory)) {
     const labels = new Map();
     for (const [name, , proName, detail = {}] of entries) {
-      if (!proLabels.has(proName)) continue;
+      const terrestrial = proLabels.has(proName) && servesVia(proName, detail, 'terrestre');
+      const aerial = servesVia(proName, detail, 'aereo');
+      if (!terrestrial && !aerial) continue;
       const place = [...new Set([detail.distrito, detail.provincia, department].filter(Boolean))].join(' · ');
-      labels.set(normalizeAgency(name), { name: cleanText(name), proName, place, search: normalizeAgency(`${name} ${place} ${proName}`) });
+      labels.set(normalizeAgency(name), { name: cleanText(name), proName, terrestrial, aerial, place, search: normalizeAgency(`${name} ${place} ${proName}`) });
     }
     branches.set(department, labels);
   }
@@ -122,7 +128,7 @@ async function panelCatalog(env, pageUrl) {
       const scheduledNotice = order.notificar_whatsapp && order.despachado_en && !order.whatsapp_preparado_en;
       return {
         ...order,
-        shalom_destino: branch?.proName ?? null,
+        shalom_destino: (order.via_shalom === 'aereo' ? branch?.aerial : branch?.terrestrial) ? branch.proName : null,
         shalom_ubicacion: branch?.place ?? order.departamento,
         // RETURNING puede leer la fila antes de que el trigger cree el aviso.
         aviso_whatsapp: order.aviso_whatsapp ?? (scheduledNotice ? 'pendiente' : null),
@@ -134,20 +140,20 @@ async function panelCatalog(env, pageUrl) {
 }
 
 async function saveOrder(db, order) {
-  const { solicitud, agencia, departamento, direccion, nombre, dni, celular, notificar_whatsapp, canal_compra = null } = order;
+  const { solicitud, agencia, departamento, direccion, nombre, dni, celular, notificar_whatsapp, canal_compra = null, via_shalom = 'terrestre' } = order;
   const values = [solicitud, agencia, departamento, direccion, nombre, dni, celular];
   const written = await db.prepare(`
-    INSERT INTO pedidos_despacho (solicitud, agencia, departamento, direccion, nombre, dni, celular, busqueda, notificar_whatsapp, canal_compra)
-    SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+    INSERT INTO pedidos_despacho (solicitud, agencia, departamento, direccion, nombre, dni, celular, busqueda, notificar_whatsapp, canal_compra, via_shalom)
+    SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
     WHERE NOT EXISTS (SELECT 1 FROM pedidos_jumpseller_recibidos WHERE solicitud = ?)
     ON CONFLICT (solicitud) DO NOTHING RETURNING codigo
   `).bind(...values, normalizeAgency([nombre, agencia, departamento, direccion, order.numero_pedido].filter(Boolean).join(' ')),
-    Number(notificar_whatsapp), canal_compra, solicitud).first('codigo');
+    Number(notificar_whatsapp), canal_compra, via_shalom, solicitud).first('codigo');
   if (written) return written;
   return db.prepare(`
     SELECT codigo FROM pedidos_despacho WHERE solicitud = ? AND agencia = ? AND departamento = ?
-      AND direccion = ? AND nombre = ? AND dni = ? AND celular = ?
-  `).bind(...values).first('codigo');
+      AND direccion = ? AND nombre = ? AND dni = ? AND celular = ? AND via_shalom = ?
+  `).bind(...values, via_shalom).first('codigo');
 }
 
 function registeredJumpsellerOrder(db, reference) {
@@ -155,11 +161,11 @@ function registeredJumpsellerOrder(db, reference) {
     .bind(reference).first('recibido');
 }
 
-function matchJumpsellerAgency(catalog, agency, enteredAddress) {
+function matchJumpsellerAgency(catalog, agency, enteredAddress, via) {
   const destination = normalizeAgency(enteredAddress);
   const matches = Object.entries(catalog).flatMap(([department, entries]) =>
-    entries.filter(([name, address, proName]) => {
-      if (!proName || cleanText(name) !== agency) return false;
+    entries.filter(([name, address, proName, detail = {}]) => {
+      if (!servesVia(proName, detail, via) || cleanText(name) !== agency) return false;
       const street = address.split(/\bref(?:erencias?)?[\s.:]/i, 1)[0].replace(/[\s,.;-]+$/, '');
       return [address, street, `${street} · ${department}`].some(value => normalizeAgency(value) === destination);
     }).map(([name, address]) => ({ agencia: cleanText(name), departamento: department, direccion: cleanText(address) })));
@@ -215,13 +221,15 @@ async function receiveJumpsellerPayment(request, env, url) {
         !/^9\d{8}$/.test(celular) || !agency || !address) {
       return json({ error: 'Faltan datos del destinatario o de la agencia.' }, 422);
     }
-    const branch = matchJumpsellerAgency(await customerCatalog(env, url), agency, address);
-    if (!branch) return json({ error: 'La agencia del pedido debe coincidir con el catálogo de Shalom Pro.' }, 422);
+    const via_shalom = normalizeAgency(fields.get('MODALIDAD SHALOM') || 'terrestre').toLowerCase();
+    if (!['terrestre', 'aereo'].includes(via_shalom)) return json({ error: 'Modalidad de Shalom no válida.' }, 422);
+    const branch = matchJumpsellerAgency(await customerCatalog(env, url), agency, address, via_shalom);
+    if (!branch) return json({ error: 'La agencia del pedido no está disponible para la modalidad de Shalom elegida.' }, 422);
 
     const sources = [fields.get('CANAL DE ORIGEN'), order.source?.source_name];
     const canal_compra = sources.some(source => cleanText(source).toLowerCase() === 'tiktok') ? 'tiktok' : null;
     const code = await saveOrder(env.DB, {
-      solicitud, numero_pedido, ...branch, nombre, dni, celular, notificar_whatsapp: false, canal_compra,
+      solicitud, numero_pedido, ...branch, nombre, dni, celular, notificar_whatsapp: false, canal_compra, via_shalom,
     });
     if (code || await registeredJumpsellerOrder(env.DB, solicitud)) return received();
     return json({ error: 'Registro no confirmado.' }, 503);
@@ -581,13 +589,13 @@ async function saveOwnerExport(request, env, url) {
   const { results } = await env.DB.prepare(`
     WITH disponibles AS MATERIALIZED (
       SELECT codigo FROM pedidos_despacho
-      WHERE codigo IN (SELECT value FROM json_each(?)) AND estado = 'preparado'
+      WHERE codigo IN (SELECT value FROM json_each(?)) AND estado = 'preparado' AND via_shalom = 'terrestre'
     )
     UPDATE pedidos_despacho SET shalom_contacto_doc = ?, shalom_contacto_telefono = ?, shalom_grr = ?
     WHERE codigo IN (SELECT codigo FROM disponibles) AND (SELECT count(*) FROM disponibles) = ?
     RETURNING ${orderColumns}
   `).bind(JSON.stringify(codes), dni, phone, grr || null, codes.length).all();
-  if (results.length !== codes.length) return json({ error: 'Hay pedidos que ya no están preparados para exportar. Actualiza el listado y revisa la selección.' }, 409);
+  if (results.length !== codes.length) return json({ error: 'El Excel admite pedidos terrestres en estado Preparado. Actualiza el listado y revisa la selección.' }, 409);
   const rows = new Map(results.map(order => [order.codigo, catalog.withDestination(order)]));
   return json({ pedidos: codes.map(code => rows.get(code)) });
 }
@@ -663,6 +671,7 @@ export default {
       nombre: cleanText(body.nombre),
       dni: body.dni,
       celular: body.celular,
+      via_shalom: body.via_shalom === undefined ? 'terrestre' : body.via_shalom,
       notificar_whatsapp: body.notificar_whatsapp === undefined ? false : body.notificar_whatsapp,
     };
     if (typeof order.dni !== 'string' || !/^(?:[0-9]{8,9}|[0-9]{11})$/.test(order.dni)) {
@@ -672,7 +681,7 @@ export default {
         !order.agencia || !order.departamento || !order.direccion ||
         order.nombre.length > 120 || !fullName.test(order.nombre) ||
         typeof order.celular !== 'string' || !/^9\d{8}$/.test(order.celular) ||
-        typeof order.notificar_whatsapp !== 'boolean') {
+        !['terrestre', 'aereo'].includes(order.via_shalom) || typeof order.notificar_whatsapp !== 'boolean') {
       return json({ error: 'Datos inválidos' }, 422);
     }
 

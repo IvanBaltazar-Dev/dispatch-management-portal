@@ -17,12 +17,13 @@ const confirmationMigration = readFileSync(new URL('../setup/confirmacion-whatsa
 const documentMigration = readFileSync(new URL('../migrations/0001_documento_destinatario.sql', import.meta.url), 'utf8');
 const securityMigration = readFileSync(new URL('../migrations/0002_seguridad_api.sql', import.meta.url), 'utf8');
 const channelMigration = readFileSync(new URL('../migrations/0003_canal_compra.sql', import.meta.url), 'utf8');
+const viaMigration = readFileSync(new URL('../migrations/0004_via_shalom.sql', import.meta.url), 'utf8');
 crypto.subtle.timingSafeEqual ??= timingSafeEqual;
 
 function testEnv(t, beforeMigration = '', beforeSecurityMigration = '') {
   const database = new DatabaseSync(':memory:');
   t.after(() => database.close());
-  database.exec(schema + beforeMigration + migration + confirmationMigration + beforeSecurityMigration + securityMigration + channelMigration);
+  database.exec(schema + beforeMigration + migration + confirmationMigration + beforeSecurityMigration + securityMigration + channelMigration + viaMigration);
   database.prepare('INSERT INTO sesiones_panel VALUES (?, unixepoch() + 3600)').run(session);
   const db = {
     prepare(sql) {
@@ -84,6 +85,65 @@ async function createOrder(env, data = {}, headers = {}) {
 async function prepare(env, codigo) {
   await request(env, '/api/panel/pedidos', 'PATCH', { codigo, mercaderia: 'CAJA', cantidad: 1 });
 }
+
+test('registra y prepara Shalom aéreo desde el formulario y Jumpseller sin duplicar', async t => {
+  const { env, database } = testEnv(t, '', documentMigration);
+  const agency = 'Av. Huayruropata';
+  const department = 'Cusco';
+  const file = file => readFileSync(new URL('../site/' + file, import.meta.url), 'utf8');
+  const source = file('yiwu-agencias-shalom.js');
+  const directory = JSON.parse(source.slice(source.indexOf('{'), source.lastIndexOf('}') + 1));
+  assert.equal(Object.values(directory).flat().filter(([, , , details]) => details?.aereo).length, 263);
+  const [, address, proName] = directory[department].find(([name]) => name === agency);
+  env.ASSETS = { fetch: url => new Response(new URL(url).pathname.startsWith('/panel/')
+    ? JSON.stringify({ origenes: ['LIMA'], destinos: ['PILCOMAYO'], mercaderias: ['CAJA'], maximo: 100 })
+    : source) };
+  const details = { agencia: agency, departamento: department, direccion: address };
+  await request(env, '/api/pedidos', 'POST', orderData(details), 422);
+  const registered = await createOrder(env, { ...details, via_shalom: 'aereo' });
+
+  const secret = 'firma ficticia para aéreo';
+  env.JUMPSELLER_WEBHOOK_SECRET = secret;
+  const order = {
+    id: 2104, status: 'Paid', shipping_required: true, shipping_method_name: 'Shalom · recojo en agencia',
+    shipping_address: { name: 'Persona', surname: 'Ejemplo', address: 'Av. Tomasa Tito Condemayta N1706 · Cusco' },
+    additional_fields: [
+      { label: 'DNI', value: '001234567' }, { label: 'Celular de contacto', value: '900000000' },
+      { label: 'Agencia Shalom', value: agency }, { label: 'Modalidad Shalom', value: 'Aéreo' },
+      { label: 'Canal de origen', value: 'TikTok' },
+    ],
+  };
+  const sendPaid = (payload = order) => {
+    const body = JSON.stringify({ order: payload });
+    return panel.fetch(new Request(origin + '/api/jumpseller/pedido-pagado', {
+      method: 'POST', body, headers: {
+        'Jumpseller-Store-Code': 'yiwu-tienda-centro', 'Jumpseller-Event': 'order_paid',
+        'Jumpseller-Hmac-Sha256': createHmac('sha256', secret).update(body).digest('base64'),
+      },
+    }), env);
+  };
+  const groundAgency = {
+    ...order, id: 2105, shipping_address: { ...order.shipping_address, address: 'Plaza Independencia 131' },
+    additional_fields: order.additional_fields.map(field => field.label === 'Agencia Shalom' ? { ...field, value: 'Pilcomayo' } : field),
+  };
+  assert.equal((await sendPaid(groundAgency)).status, 422);
+  assert.equal((await sendPaid()).status, 200);
+  assert.equal((await sendPaid()).status, 200);
+  assert.equal(database.prepare('SELECT count(*) AS total FROM pedidos_despacho').get().total, 2);
+
+  const { pedidos } = await request(env, '/api/panel/pedidos?estado=recibido', 'GET');
+  assert.deepEqual(pedidos.map(({ numero_pedido, canal, via_shalom, shalom_destino }) =>
+    [numero_pedido, canal, via_shalom, shalom_destino]),
+    [['#2104', 'tiktok', 'aereo', proName], [registered, 'formulario', 'aereo', proName]]);
+  await prepare(env, registered);
+  await request(env, '/api/panel/exportacion', 'PATCH',
+    { pedidos: [registered], origen: 'LIMA', documento: '00000001', telefono: '900000000' }, 409);
+  for (const { codigo } of pedidos) await prepare(env, codigo);
+  const result = await request(env, '/api/panel/lote', 'PATCH', {
+    accion: 'enviar', pedidos: pedidos.map(({ codigo }) => ({ codigo })),
+  });
+  assert.equal(result.pedidos.filter(order => order.via_shalom === 'aereo' && order.despachado_en).length, 2);
+});
 
 test('recibe un envío pagado de Jumpseller una sola vez y muestra el número del carrito', async t => {
   const { env, database } = testEnv(t, '', documentMigration + `
@@ -247,7 +307,7 @@ test('migra los documentos del destinatario sin perder pedidos, avisos ni códig
   const order = database.prepare('SELECT * FROM pedidos_despacho').get();
   const notice = database.prepare('SELECT * FROM avisos_whatsapp').get();
   assert.ok(notice);
-  database.exec(`BEGIN; ${documentMigration} ${channelMigration} COMMIT;`);
+  database.exec(`BEGIN; ${documentMigration} ${channelMigration} ${viaMigration} COMMIT;`);
   assert.deepEqual(database.prepare('SELECT * FROM pedidos_despacho').get(), order);
   assert.deepEqual(database.prepare('SELECT * FROM avisos_whatsapp').get(), notice);
   assert.deepEqual(database.prepare('PRAGMA foreign_key_check').all(), []);

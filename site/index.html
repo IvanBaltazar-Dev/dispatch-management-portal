@@ -49,6 +49,14 @@
             <h2 id="titulo-agencia">Agencia de destino</h2>
           </div>
 
+          <div class="shipping-via">
+            <label for="via-shalom">Modalidad de envío</label>
+            <select id="via-shalom" name="via_shalom">
+              <option value="terrestre">Terrestre</option>
+              <option value="aereo">Aéreo</option>
+            </select>
+          </div>
+
           <div id="buscador">
             <label for="busqueda">Ciudad, distrito o agencia</label>
             <div class="search-field">
@@ -135,6 +143,7 @@
             <h3 id="resumen-destino-titulo"><i class="icon icon-pin" aria-hidden="true"></i> Agencia de destino</h3>
             <p id="resumen-agencia" class="review-value"></p>
             <dl class="review-list">
+              <div><dt>Modalidad</dt><dd id="resumen-via"></dd></div>
               <div><dt>Ubicación</dt><dd id="resumen-ubicacion"></dd></div>
               <div><dt>Dirección</dt><dd id="resumen-direccion"></dd></div>
               <div id="resumen-referencia" hidden><dt>Referencia</dt><dd></dd></div>

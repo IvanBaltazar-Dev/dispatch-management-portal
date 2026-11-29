@@ -181,6 +181,21 @@ input:user-invalid { border-color: var(--error); }
   clip-path: inset(50%);
   white-space: nowrap;
 }
+.shipping-via { margin-bottom: 1rem; }
+.shipping-via select {
+  display: block;
+  width: 100%;
+  max-width: 18rem;
+  min-height: 44px;
+  margin-top: 0.35rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #a9bdae;
+  border-radius: 10px;
+  background: #f5faf8;
+  color: inherit;
+  font: inherit;
+}
+
 .search-field { position: relative; }
 .search-field > .icon { position: absolute; inset: .97rem auto auto .95rem; color: var(--shalom-ink); pointer-events: none; }
 .search-field input { padding-left: 2.62rem; }

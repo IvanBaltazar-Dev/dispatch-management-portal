@@ -339,6 +339,18 @@ td small { display: block; margin-top: 0.11rem; color: var(--muted); font-size: 
 .delete-action { color: var(--error); }
 .delete-action:hover:enabled { background: #fbecee; }
 .order-code { white-space: nowrap; color: #204a34; font-variant-numeric: tabular-nums; }
+.order-via {
+  display: inline-block;
+  width: max-content;
+  margin: 0.2rem 0 0;
+  padding: 0.15rem 0.45rem;
+  border-radius: 0.4rem;
+  background: #e0eefc;
+  color: #17436d;
+  font-size: 0.77rem;
+  font-weight: 700;
+}
+.batch-aerial-note { margin: 0; color: #17436d; font-size: 0.82rem; }
 .order-channel {
   display: table;
   margin-top: 0.28rem;

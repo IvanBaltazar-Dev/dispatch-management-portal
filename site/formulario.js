@@ -38,7 +38,9 @@ function splitAddress(address) {
   return { street, reference: reference.charAt(0).toUpperCase() + reference.slice(1) };
 }
 
-const agencies = Object.entries(window.yiwuShalomAgencies || {}).flatMap(([department, branches]) =>
+const shippingVia = document.getElementById('via-shalom');
+const viaLabel = via => via === 'aereo' ? 'Aéreo' : 'Terrestre';
+const directory = Object.entries(window.yiwuShalomAgencies || {}).flatMap(([department, branches]) =>
   branches.filter(([, , proName]) => Boolean(proName)).map(([name, address, proName, detail = {}]) => {
     const title = normalize(name);
     const place = [...new Set([detail.distrito, detail.provincia, department].filter(Boolean))].join(' · ');
@@ -50,6 +52,8 @@ const agencies = Object.entries(window.yiwuShalomAgencies || {}).flatMap(([depar
       place,
       ...splitAddress(address),
       map: detail.mapa,
+      aereo: detail.aereo === true,
+      terrestre: detail.terrestre !== false,
       title: ` ${title} `,
       location: ` ${location} `,
       titleWords: title.split(' '),
@@ -114,6 +118,7 @@ function similarAgencyRank(agency, terms) {
 function findAgencies(terms, query) {
   if (query.length < 2) return { matches: [], similar: false };
 
+  const agencies = directory.filter(agency => agency[shippingVia.value]);
   const exact = agencies.filter(agency => terms.every(term =>
     agency.title.includes(` ${term}`) || agency.location.includes(` ${term}`)
   ));
@@ -227,6 +232,7 @@ function shipmentDetails() {
     agencia: cleanText(selectedAgency.name),
     departamento: cleanText(selectedAgency.department),
     direccion: cleanText(selectedAgency.address),
+    via_shalom: shippingVia.value,
     nombre: cleanText(nameInput.value),
     dni: dniInput.value,
     celular: phoneInput.value,
@@ -240,6 +246,7 @@ function buildMessage(shipment, code) {
     '',
     '📍 *Agencia de destino*',
     `*Agencia:* ${shipment.agencia}`,
+    `*Modalidad:* ${viaLabel(shipment.via_shalom)}`,
     `*Departamento:* ${shipment.departamento}`,
     `*Dirección:* ${shipment.direccion}`,
     '',
@@ -250,6 +257,12 @@ function buildMessage(shipment, code) {
   ].join('\n');
 }
 
+shippingVia.addEventListener('change', () => {
+  selectedAgency = undefined;
+  selection.hidden = true;
+  finder.hidden = false;
+  renderAgencies();
+});
 search.addEventListener('input', renderAgencies);
 
 search.addEventListener('keydown', event => {
@@ -291,6 +304,7 @@ form.addEventListener('submit', event => {
   summaryFields.agencia.textContent = selectedAgency.name;
   summaryFields.ubicacion.textContent = selectedAgency.place;
   summaryFields.direccion.textContent = selectedAgency.street;
+  document.getElementById('resumen-via').textContent = viaLabel(shipment.via_shalom);
   showReference('resumen-referencia', selectedAgency.reference);
   review.showModal();
   confirmButton.focus();
