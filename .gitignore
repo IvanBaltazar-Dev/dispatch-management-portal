@@ -7,6 +7,7 @@
 !/migrations/
 !/migrations/0001_documento_destinatario.sql
 !/migrations/0002_seguridad_api.sql
+!/migrations/0003_canal_compra.sql
 !/setup/
 !/setup/esquema-d1.sql
 !/setup/avisos-whatsapp-d1.sql

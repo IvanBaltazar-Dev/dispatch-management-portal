@@ -32,6 +32,8 @@ const editorCancel = byId('cancelar');
 const editorClose = byId('cerrar-preparacion');
 const search = byId('buscar-pedido');
 const regionFilter = byId('filtro-departamento');
+const channelFilter = byId('filtro-canal');
+const channelLabels = { tiktok: 'TikTok', compra_web: 'Compra web', formulario: 'Formulario de despacho' };
 const stageButtons = [...byId('filtro-etapa').querySelectorAll('button')];
 const dateButtons = [...byId('filtro-fecha').querySelectorAll('button')];
 const dateRange = byId('filtro-rango');
@@ -90,7 +92,7 @@ const hasPackage = order => Boolean(order.shalom_mercaderia && order.shalom_cant
 const isReady = order => hasPackage(order) && Boolean(order.shalom_destino) && !order.despachado_en;
 const canPrepare = order => !order.despachado_en && !hasPackage(order);
 const orderStage = order => order.despachado_en ? 'enviado' : hasPackage(order) ? 'preparado' : 'recibido';
-const hasFilter = () => Boolean(search.value.trim() || regionFilter.value || filterStage || filterDate.period);
+const hasFilter = () => Boolean(search.value.trim() || regionFilter.value || channelFilter.value || filterStage || filterDate.period);
 
 if (window.location.protocol === 'https:') {
   byId('seguridad').textContent = 'Conexión cifrada y acceso reservado a la cuenta autorizada de YIWU.';
@@ -139,6 +141,7 @@ function setLogin(message = '') {
   filterTimer = undefined;
   search.value = '';
   regionFilter.value = '';
+  channelFilter.value = '';
   filterStage = '';
   resetDateFilter();
   updateFilterControls();
@@ -300,7 +303,13 @@ function renderOrder(order) {
   const selectionCell = textCell(row, '');
   selectionCell.className = 'cell-select';
   selectionCell.append(checkbox);
-  textCell(row, order.numero_pedido ?? order.codigo, localDate.format(new Date(order.creado_en))).className = 'order-code';
+  const orderCell = textCell(row, order.numero_pedido ?? order.codigo, localDate.format(new Date(order.creado_en)));
+  orderCell.className = 'order-code';
+  const channel = document.createElement('span');
+  channel.className = 'order-channel';
+  channel.dataset.canal = order.canal;
+  channel.textContent = channelLabels[order.canal];
+  orderCell.append(channel);
   const recipient = textCell(row, order.nombre);
   const recipientDetails = document.createElement('small');
   for (const value of [`${tipoDocumento(order.dni)} ${order.dni}`, phoneLabel(order.celular)]) {
@@ -376,7 +385,7 @@ function updateFeed() {
   results.hidden = !visible;
   if (!visible) {
     byId('sin-pedidos-titulo').textContent = hasFilter() ? 'Sin resultados' : 'Aún no hay pedidos';
-    byId('sin-pedidos-texto').textContent = hasFilter() ? 'Prueba con otra fecha, destino o estado.' :
+    byId('sin-pedidos-texto').textContent = hasFilter() ? 'Prueba con otros filtros.' :
       'Los pedidos aparecerán aquí cuando el cliente complete el formulario.';
   }
   feed.hidden = !visible;
@@ -397,6 +406,7 @@ function orderFilters() {
   const params = new URLSearchParams({ por_pagina: ordersPerLoad });
   if (search.value.trim()) params.set('buscar', search.value.trim());
   if (regionFilter.value) params.set('departamento', regionFilter.value);
+  if (channelFilter.value) params.set('canal', channelFilter.value);
   if (filterStage) params.set('estado', filterStage);
   if (filterDate.period) params.set('periodo', filterDate.period);
   if (filterDate.period === 'rango') {
@@ -688,6 +698,7 @@ search.addEventListener('input', () => {
 });
 byId('filtros-pedidos').addEventListener('submit', event => { event.preventDefault(); applyFilters(); });
 regionFilter.addEventListener('change', () => { updateFilterControls(); applyFilters(); });
+channelFilter.addEventListener('change', () => { updateFilterControls(); applyFilters(); });
 for (const button of stageButtons) {
   button.addEventListener('click', () => {
     if (filterStage === button.dataset.stage) return;
@@ -734,6 +745,7 @@ clearDate.addEventListener('click', () => {
 byId('limpiar-filtros').addEventListener('click', () => {
   search.value = '';
   regionFilter.value = '';
+  channelFilter.value = '';
   filterStage = '';
   resetDateFilter();
   updateFilterControls();

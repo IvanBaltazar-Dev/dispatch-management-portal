@@ -339,6 +339,19 @@ td small { display: block; margin-top: 0.11rem; color: var(--muted); font-size: 
 .delete-action { color: var(--error); }
 .delete-action:hover:enabled { background: #fbecee; }
 .order-code { white-space: nowrap; color: #204a34; font-variant-numeric: tabular-nums; }
+.order-channel {
+  display: table;
+  margin-top: 0.28rem;
+  padding: 0.12rem 0.42rem;
+  border-radius: 0.35rem;
+  background: #edf0f3;
+  color: #33465a;
+  font-size: 0.73rem;
+  font-weight: 650;
+  white-space: normal;
+}
+.order-channel[data-canal='compra_web'] { background: #e6effb; color: #214a77; }
+.order-channel[data-canal='tiktok'] { background: #f5e9f2; color: #62204c; }
 .recipient small { display: flex; flex-wrap: wrap; gap: 0 0.65rem; font-variant-numeric: tabular-nums; }
 .recipient small span { white-space: nowrap; }
 .mobile-card-label { display: none; }
@@ -647,7 +660,7 @@ dialog::backdrop { background: #0c2219ae; backdrop-filter: blur(4px); }
   .stage-filter button { padding-inline: 0.25rem; min-height: 2.5rem; font-size: 0.72rem; }
   .stage-signal { display: none; }
   .orders-filters { display: grid; flex: none; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0.42rem; }
-  .filter-search { min-width: 0; max-width: none; }
+  .filter-search { grid-column: 1 / -1; min-width: 0; max-width: none; }
   .orders-filters select { width: 100%; max-width: none; }
   .orders-filters .button { grid-column: 1 / -1; justify-self: end; min-height: 2rem; padding-block: 0.25rem; }
   .date-toolbar { margin: 0 0.68rem 0.68rem; padding: 0.6rem; }

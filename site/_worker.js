@@ -18,9 +18,12 @@ const maxRegistrationsPerOrigin = 12;
 const maxRegistrations = 120;
 const encodedDigest = /^[A-Za-z0-9_-]{43}$/;
 const limaDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Lima', dateStyle: 'short' });
+const orderChannel = `CASE WHEN solicitud GLOB 'jumpseller:*' THEN coalesce(canal_compra, 'compra_web') ELSE 'formulario' END`;
+const orderChannels = ['tiktok', 'compra_web', 'formulario'];
 const orderColumns = `id,codigo,creado_en,agencia,departamento,direccion,nombre,dni,celular,shalom_mercaderia,shalom_cantidad,
   shalom_contacto_doc,shalom_contacto_telefono,shalom_grr,shalom_medidas,shalom_bultos,despachado_en,notificar_whatsapp,
   CASE WHEN solicitud LIKE 'jumpseller:%' THEN '#' || substr(solicitud, 12) ELSE codigo END AS numero_pedido,
+  ${orderChannel} AS canal,
   whatsapp_preparado_en, (SELECT estado FROM avisos_whatsapp WHERE pedido_id = pedidos_despacho.id) AS aviso_whatsapp`;
 const shipmentMessage = '🎉 ¡Buenas noticias!\n\n📦 Tu pedido ya está en SHALOM, listo para ser enviado. 🚚\n\n💚 ¡Gracias por comprar en YIWU CENTER!';
 const orderPageSizes = ['25', '50', '100'];
@@ -131,15 +134,15 @@ async function panelCatalog(env, pageUrl) {
 }
 
 async function saveOrder(db, order) {
-  const { solicitud, agencia, departamento, direccion, nombre, dni, celular, notificar_whatsapp } = order;
+  const { solicitud, agencia, departamento, direccion, nombre, dni, celular, notificar_whatsapp, canal_compra = null } = order;
   const values = [solicitud, agencia, departamento, direccion, nombre, dni, celular];
   const written = await db.prepare(`
-    INSERT INTO pedidos_despacho (solicitud, agencia, departamento, direccion, nombre, dni, celular, busqueda, notificar_whatsapp)
-    SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
+    INSERT INTO pedidos_despacho (solicitud, agencia, departamento, direccion, nombre, dni, celular, busqueda, notificar_whatsapp, canal_compra)
+    SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
     WHERE NOT EXISTS (SELECT 1 FROM pedidos_jumpseller_recibidos WHERE solicitud = ?)
     ON CONFLICT (solicitud) DO NOTHING RETURNING codigo
   `).bind(...values, normalizeAgency([nombre, agencia, departamento, direccion, order.numero_pedido].filter(Boolean).join(' ')),
-    Number(notificar_whatsapp), solicitud).first('codigo');
+    Number(notificar_whatsapp), canal_compra, solicitud).first('codigo');
   if (written) return written;
   return db.prepare(`
     SELECT codigo FROM pedidos_despacho WHERE solicitud = ? AND agencia = ? AND departamento = ?
@@ -215,8 +218,10 @@ async function receiveJumpsellerPayment(request, env, url) {
     const branch = matchJumpsellerAgency(await customerCatalog(env, url), agency, address);
     if (!branch) return json({ error: 'La agencia del pedido debe coincidir con el catálogo de Shalom Pro.' }, 422);
 
+    const sources = [fields.get('CANAL DE ORIGEN'), order.source?.source_name];
+    const canal_compra = sources.some(source => cleanText(source).toLowerCase() === 'tiktok') ? 'tiktok' : null;
     const code = await saveOrder(env.DB, {
-      solicitud, numero_pedido, ...branch, nombre, dni, celular, notificar_whatsapp: false,
+      solicitud, numero_pedido, ...branch, nombre, dni, celular, notificar_whatsapp: false, canal_compra,
     });
     if (code || await registeredJumpsellerOrder(env.DB, solicitud)) return received();
     return json({ error: 'Registro no confirmado.' }, 503);
@@ -337,8 +342,10 @@ async function readOwnerOrders(env, url) {
   const search = normalizeAgency((url.searchParams.get('buscar') ?? '').slice(0, 120)) || null;
   const department = url.searchParams.get('departamento') || null;
   const stage = url.searchParams.get('estado') || null;
+  const channel = url.searchParams.get('canal') || null;
   const catalog = await panelCatalog(env, url);
-  if ((department && !catalog.departamentos.includes(department)) || (stage && !orderStages.includes(stage))) {
+  if ((department && !catalog.departamentos.includes(department)) || (stage && !orderStages.includes(stage)) ||
+      (channel && !orderChannels.includes(channel))) {
     return json({ error: 'Elige un filtro de la lista.' }, 400);
   }
   const where = [];
@@ -347,6 +354,7 @@ async function readOwnerOrders(env, url) {
   if (before) add('id < CAST(? AS INTEGER)', before);
   if (department) add('departamento = ?', department);
   if (stage) add('estado = ?', stage);
+  if (channel) add(`(${orderChannel}) = ?`, channel);
   const [firstDay, endDay] = dateBounds(period, from, until);
   // El día de operación comienza a las 05:00 UTC (medianoche en Lima).
   if (firstDay) add('creado_en >= ?', `${firstDay}T05:00:00.000Z`);

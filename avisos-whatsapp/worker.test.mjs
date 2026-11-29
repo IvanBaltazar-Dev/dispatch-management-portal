@@ -16,12 +16,13 @@ const migration = readFileSync(new URL('../setup/avisos-whatsapp-d1.sql', import
 const confirmationMigration = readFileSync(new URL('../setup/confirmacion-whatsapp-d1.sql', import.meta.url), 'utf8');
 const documentMigration = readFileSync(new URL('../migrations/0001_documento_destinatario.sql', import.meta.url), 'utf8');
 const securityMigration = readFileSync(new URL('../migrations/0002_seguridad_api.sql', import.meta.url), 'utf8');
+const channelMigration = readFileSync(new URL('../migrations/0003_canal_compra.sql', import.meta.url), 'utf8');
 crypto.subtle.timingSafeEqual ??= timingSafeEqual;
 
 function testEnv(t, beforeMigration = '', beforeSecurityMigration = '') {
   const database = new DatabaseSync(':memory:');
   t.after(() => database.close());
-  database.exec(schema + beforeMigration + migration + confirmationMigration + beforeSecurityMigration + securityMigration);
+  database.exec(schema + beforeMigration + migration + confirmationMigration + beforeSecurityMigration + securityMigration + channelMigration);
   database.prepare('INSERT INTO sesiones_panel VALUES (?, unixepoch() + 3600)').run(session);
   const db = {
     prepare(sql) {
@@ -171,6 +172,26 @@ test('recibe un envío pagado de Jumpseller una sola vez y muestra el número de
   assert.equal((await webhook(order)).status, 200);
   assert.equal(database.prepare('SELECT count(*) AS total FROM pedidos_despacho').get().total, 0);
   assert.equal(database.prepare('SELECT count(*) AS total FROM pedidos_jumpseller_recibidos').get().total, 2);
+
+  const fromTikTok = {
+    ...order, id: 1042,
+    additional_fields: [...order.additional_fields, { label: 'Canal de origen', value: 'TikTok', area: 'other' }],
+  };
+  assert.equal((await webhook(fromTikTok)).status, 200);
+  assert.equal((await webhook(fromTikTok)).status, 200);
+  assert.equal((await webhook({ ...order, id: 1043 })).status, 200);
+  assert.equal((await webhook({ ...order, id: 1044, source: { source_name: 'tiktok' } })).status, 200);
+  const tiktok = await request(env, '/api/panel/pedidos?estado=recibido&canal=tiktok', 'GET');
+  assert.deepEqual(tiktok.pedidos.map(item => [item.numero_pedido, item.canal]), [['#1044', 'tiktok'], ['#1042', 'tiktok']]);
+  const web = await request(env, '/api/panel/pedidos?estado=recibido&canal=compra_web', 'GET');
+  assert.deepEqual(web.pedidos.map(item => [item.numero_pedido, item.canal]), [['#1043', 'compra_web']]);
+  database.prepare(`
+    INSERT INTO pedidos_despacho (solicitud, agencia, departamento, direccion, nombre, dni, celular, busqueda)
+    VALUES (?, 'LIMA', 'Lima', 'Av. Prueba', 'Cliente Prueba', '00000001', '900000000', 'CLIENTE');
+  `).run(randomUUID());
+  const form = await request(env, '/api/panel/pedidos?estado=recibido&canal=formulario', 'GET');
+  assert.equal(form.pedidos.length, 1);
+  assert.equal(form.pedidos[0].canal, 'formulario');
 });
 
 test('aplica los límites del registro por origen y en conjunto bajo concurrencia', async t => {
@@ -226,7 +247,7 @@ test('migra los documentos del destinatario sin perder pedidos, avisos ni códig
   const order = database.prepare('SELECT * FROM pedidos_despacho').get();
   const notice = database.prepare('SELECT * FROM avisos_whatsapp').get();
   assert.ok(notice);
-  database.exec(`BEGIN; ${documentMigration} COMMIT;`);
+  database.exec(`BEGIN; ${documentMigration} ${channelMigration} COMMIT;`);
   assert.deepEqual(database.prepare('SELECT * FROM pedidos_despacho').get(), order);
   assert.deepEqual(database.prepare('SELECT * FROM avisos_whatsapp').get(), notice);
   assert.deepEqual(database.prepare('PRAGMA foreign_key_check').all(), []);
