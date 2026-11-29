@@ -94,13 +94,11 @@ const isExportable = order => isReady(order) && order.shalom_exportable === true
 const handlingLabels = {
   excel: 'Terrestre · Excel',
   aereo: 'Aéreo · Registro manual',
-  manual: 'Terrestre · Fuera de plantilla',
 };
 
 function handlingOf(order) {
-  if (!order.shalom_destino) return '';
   if (order.via_shalom === 'aereo') return 'aereo';
-  return order.shalom_exportable ? 'excel' : 'manual';
+  return order.shalom_exportable ? 'excel' : '';
 }
 
 function setHandlingLabel(label, handling) {
@@ -214,8 +212,8 @@ function updateSelection() {
   const manualNote = byId('lote-registro-manual');
   manualNote.hidden = !manualCount;
   manualNote.textContent = manualCount === 1
-    ? '1 pedido para registrar manualmente en Shalom.'
-    : `${manualCount} pedidos para registrar manualmente en Shalom.`;
+    ? '1 envío aéreo para registrar manualmente en Shalom.'
+    : `${manualCount} envíos aéreos para registrar manualmente en Shalom.`;
 }
 
 function updateFilterControls() {
@@ -360,12 +358,13 @@ function renderOrder(order) {
   const state = textCell(row, '');
   state.className = 'preparation';
   state.append(timeline(order));
-  if (!order.shalom_destino) {
+  if (!order.shalom_destino && !order.despachado_en) {
     const warning = document.createElement('small');
     warning.className = 'destination-warning';
     warning.textContent = 'Revisar destino';
     state.append(warning);
-  } else if (order.despachado_en) {
+  }
+  if (order.despachado_en) {
     const date = document.createElement('small');
     date.textContent = localDate.format(new Date(order.despachado_en));
     state.append(date);
@@ -540,12 +539,8 @@ function editOrder(order) {
   byId('pedido-documento').textContent = `${tipoDocumento(order.dni)} ${order.dni} · ${phoneLabel(order.celular)}`;
   const handling = handlingOf(order);
   setHandlingLabel(byId('pedido-modalidad'), handling);
-  byId('destino-por-revisar').hidden = Boolean(handling);
-  const manualNote = byId('pedido-registro-manual');
-  manualNote.hidden = sent || (handling !== 'aereo' && handling !== 'manual');
-  manualNote.textContent = handling === 'aereo'
-    ? 'Registra este pedido como aéreo en Shalom antes de confirmar el despacho.'
-    : 'Registra este pedido en Shalom. Su destino está fuera de la plantilla Excel.';
+  byId('destino-por-revisar').hidden = Boolean(order.shalom_destino);
+  byId('pedido-registro-manual').hidden = sent || handling !== 'aereo' || !order.shalom_destino;
   const [first, ...others] = packagesOf(order);
   form.elements.mercaderia.value = first?.mercaderia || '';
   form.elements.cantidad.value = first?.cantidad ?? 1;

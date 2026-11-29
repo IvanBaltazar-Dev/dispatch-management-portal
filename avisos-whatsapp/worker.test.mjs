@@ -88,12 +88,12 @@ async function prepare(env, codigo) {
 
 test('registra y prepara Shalom aéreo desde el formulario y Jumpseller sin duplicar', async t => {
   const { env, database } = testEnv(t, '', documentMigration);
-  const agency = 'Av. Huayruropata';
-  const department = 'Cusco';
+  const agency = 'Iquitos Av Tupac Amaru';
+  const department = 'Loreto';
   const file = file => readFileSync(new URL('../site/' + file, import.meta.url), 'utf8');
   const source = file('yiwu-agencias-shalom.js');
   const directory = JSON.parse(source.slice(source.indexOf('{'), source.lastIndexOf('}') + 1));
-  assert.equal(Object.values(directory).flat().filter(([, , , details]) => details?.aereo).length, 263);
+  assert.equal(Object.values(directory).flat().filter(([, , , details]) => details?.aereo).length, 253);
   const [, address, proName] = directory[department].find(([name]) => name === agency);
   env.ASSETS = { fetch: url => new Response(new URL(url).pathname.startsWith('/panel/')
     ? JSON.stringify({ origenes: ['LIMA'], destinos: ['PILCOMAYO'], mercaderias: ['CAJA'], maximo: 100 })
@@ -106,7 +106,7 @@ test('registra y prepara Shalom aéreo desde el formulario y Jumpseller sin dupl
   env.JUMPSELLER_WEBHOOK_SECRET = secret;
   const order = {
     id: 2104, status: 'Paid', shipping_required: true, shipping_method_name: 'Shalom · recojo en agencia',
-    shipping_address: { name: 'Persona', surname: 'Ejemplo', address: 'Av. Tomasa Tito Condemayta N1706 · Cusco' },
+    shipping_address: { name: 'Persona', surname: 'Ejemplo', address },
     additional_fields: [
       { label: 'DNI', value: '001234567' }, { label: 'Celular de contacto', value: '900000000' },
       { label: 'Agencia Shalom', value: agency }, { label: 'Modalidad Shalom', value: 'Aéreo' },
@@ -163,23 +163,35 @@ test('solo exporta pedidos terrestres con destino en la plantilla activa', async
     assert.equal(pedido.shalom_destino, agencyName);
     return pedido;
   }
-  const excel = await register('Piura', 'AV. GRAU');
-  const manual = await register('Piura', 'AV RAUL MATA LA CRUZ- DOS GRIFOS');
-  const aerial = await register('Cusco', 'AV. HUAYRUROPATA', 'aereo');
+  assert.deepEqual(new Set(Object.values(directory).flat().filter(entry => entry[3]?.terrestre !== false).map(entry => entry[2])),
+    new Set(catalog.destinos));
+  const excel = await register('Lima', 'SJL-AV.PROCERES');
+  const aerial = await register('Loreto', 'IQUITOS  AV TUPAC AMARU', 'aereo');
+  const huayruropata = await register('Cusco', 'AV. HUAYRUROPATA');
+  await request(env, '/api/pedidos', 'POST', orderData({
+    agencia: huayruropata.agencia, departamento: huayruropata.departamento, direccion: huayruropata.direccion, via_shalom: 'aereo',
+  }), 422);
+  const retired = { agencia: 'Av Raul Mata La Cruz- Dos Grifos', departamento: 'Piura', direccion: 'Agencia anterior' };
+  await request(env, '/api/pedidos', 'POST', orderData(retired), 422);
+  const { codigo: retiredCode } = database.prepare(`
+    INSERT INTO pedidos_despacho (solicitud, agencia, departamento, direccion, nombre, dni, celular, busqueda, shalom_mercaderia, shalom_cantidad)
+    VALUES (?, ?, ?, ?, 'Cliente Prueba', '00000001', '900000000', 'DOS GRIFOS', 'PAQUETE XXS', 1) RETURNING codigo
+  `).get(randomUUID(), retired.agencia, retired.departamento, retired.direccion);
   assert.equal(excel.shalom_exportable, true);
-  assert.equal(manual.shalom_exportable, false);
+  assert.equal(huayruropata.shalom_exportable, true);
   assert.equal(aerial.shalom_exportable, false);
 
   const exportBatch = (pedidos, expected = 200) => request(env, '/api/panel/exportacion', 'PATCH',
     { pedidos, origen: 'JR. LUNA PIZARRO', documento: '00000001', telefono: '900000000' }, expected);
-  await exportBatch([excel.codigo, manual.codigo], 409);
+  await exportBatch([excel.codigo, retiredCode], 409);
   await exportBatch([excel.codigo, aerial.codigo], 409);
   assert.equal(database.prepare('SELECT count(*) AS total FROM pedidos_despacho WHERE shalom_contacto_doc IS NOT NULL').get().total, 0);
   assert.deepEqual((await exportBatch([excel.codigo])).pedidos.map(({ codigo }) => codigo), [excel.codigo]);
   const updated = await request(env, '/api/panel/lote', 'PATCH', {
-    accion: 'enviar', pedidos: [manual, aerial].map(({ codigo }) => ({ codigo })),
+    accion: 'enviar', pedidos: [{ codigo: retiredCode }, { codigo: aerial.codigo }],
   });
-  assert.equal(updated.pedidos.filter(order => order.despachado_en).length, 2);
+  assert.equal(updated.pedidos.filter(order => order.despachado_en).length, 1);
+  assert.deepEqual(updated.conflictos, [retiredCode]);
 });
 
 test('recibe un envío pagado de Jumpseller una sola vez y muestra el número del carrito', async t => {

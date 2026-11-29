@@ -79,30 +79,35 @@ async function customerCatalog(env, pageUrl) {
   return JSON.parse(source.slice(source.indexOf('{'), source.lastIndexOf('}') + 1));
 }
 
-function servesVia(proName, detail, via) {
-  return Boolean(proName) && (via === 'aereo' ? detail.aereo === true : detail.terrestre !== false);
-}
-
-async function catalogContainsOrder(env, pageUrl, order) {
-  const catalog = await customerCatalog(env, pageUrl);
-  if (!Object.hasOwn(catalog, order.departamento)) return false;
-  return catalog[order.departamento].some(([name, address, proName, detail = {}]) =>
-    servesVia(proName, detail, order.via_shalom) && cleanText(name) === order.agencia && cleanText(address) === order.direccion
-  );
-}
-
-async function panelCatalog(env, pageUrl) {
+async function shipmentCatalog(env, pageUrl) {
   const [directory, response] = await Promise.all([
     customerCatalog(env, pageUrl), env.ASSETS.fetch(new URL('/panel/shalom-catalogo.json', pageUrl)),
   ]);
   if (!response.ok) throw new Error('Catálogo de Shalom Pro no disponible');
-  const { origenes, destinos, mercaderias, maximo } = await response.json();
-  const proLabels = new Set(destinos);
+  const excel = await response.json();
+  return { directory, excel, terrestrialNames: new Set(excel.destinos) };
+}
+
+function servesVia(proName, detail, via, terrestrialNames) {
+  return via === 'aereo' ? Boolean(proName) && detail.aereo === true
+    : detail.terrestre !== false && terrestrialNames.has(proName);
+}
+
+async function catalogContainsOrder(env, pageUrl, order) {
+  const { directory, terrestrialNames } = await shipmentCatalog(env, pageUrl);
+  if (!Object.hasOwn(directory, order.departamento)) return false;
+  return directory[order.departamento].some(([name, address, proName, detail = {}]) =>
+    servesVia(proName, detail, order.via_shalom, terrestrialNames) && cleanText(name) === order.agencia && cleanText(address) === order.direccion
+  );
+}
+
+async function panelCatalog(env, pageUrl) {
+  const { directory, excel: { origenes, mercaderias, maximo }, terrestrialNames } = await shipmentCatalog(env, pageUrl);
   const branches = new Map();
   for (const [department, entries] of Object.entries(directory)) {
     const labels = new Map();
     for (const [name, , proName, detail = {}] of entries) {
-      const terrestrial = servesVia(proName, detail, 'terrestre');
+      const terrestrial = servesVia(proName, detail, 'terrestre', terrestrialNames);
       const aerial = servesVia(proName, detail, 'aereo');
       if (!terrestrial && !aerial) continue;
       const place = [...new Set([detail.distrito, detail.provincia, department].filter(Boolean))].join(' · ');
@@ -117,7 +122,7 @@ async function panelCatalog(env, pageUrl) {
     return null;
   }
 
-  const canExport = order => order.via_shalom === 'terrestre' && proLabels.has(destinationFor(order)?.proName);
+  const canExport = order => order.via_shalom === 'terrestre' && Boolean(destinationFor(order));
 
   return {
     origenes,
@@ -170,11 +175,11 @@ function registeredJumpsellerOrder(db, reference) {
     .bind(reference).first('recibido');
 }
 
-function matchJumpsellerAgency(catalog, agency, enteredAddress, via) {
+function matchJumpsellerAgency({ directory, terrestrialNames }, agency, enteredAddress, via) {
   const destination = normalizeAgency(enteredAddress);
-  const matches = Object.entries(catalog).flatMap(([department, entries]) =>
+  const matches = Object.entries(directory).flatMap(([department, entries]) =>
     entries.filter(([name, address, proName, detail = {}]) => {
-      if (!servesVia(proName, detail, via) || cleanText(name) !== agency) return false;
+      if (!servesVia(proName, detail, via, terrestrialNames) || cleanText(name) !== agency) return false;
       const street = address.split(/\bref(?:erencias?)?[\s.:]/i, 1)[0].replace(/[\s,.;-]+$/, '');
       return [address, street, `${street} · ${department}`].some(value => normalizeAgency(value) === destination);
     }).map(([name, address]) => ({ agencia: cleanText(name), departamento: department, direccion: cleanText(address) })));
@@ -232,7 +237,7 @@ async function receiveJumpsellerPayment(request, env, url) {
     }
     const via_shalom = normalizeAgency(fields.get('MODALIDAD SHALOM') || 'terrestre').toLowerCase();
     if (!['terrestre', 'aereo'].includes(via_shalom)) return json({ error: 'Modalidad de Shalom no válida.' }, 422);
-    const branch = matchJumpsellerAgency(await customerCatalog(env, url), agency, address, via_shalom);
+    const branch = matchJumpsellerAgency(await shipmentCatalog(env, url), agency, address, via_shalom);
     if (!branch) return json({ error: 'La agencia del pedido no está disponible para la modalidad de Shalom elegida.' }, 422);
 
     const sources = [fields.get('CANAL DE ORIGEN'), order.source?.source_name];
