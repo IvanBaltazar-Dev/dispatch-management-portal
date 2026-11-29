@@ -40,7 +40,7 @@ for (const file of ['formulario.js', 'panel/bultos.js', 'panel/lote.js', 'panel/
 }
 
 for (const [page, paths] of [
-  ['index.html', ['formulario.css', 'formulario.js']],
+  ['index.html', ['formulario.css', 'formulario.js', 'yiwu-agencias-shalom.js']],
   ['panel/index.html', ['/panel/panel.css', '/panel/panel.js']],
 ]) {
   let html = await readFile(asset(page), 'utf8');

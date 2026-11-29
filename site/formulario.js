@@ -405,7 +405,7 @@ confirmButton.addEventListener('click', async () => {
   window.location.assign(whatsappLink.href);
 });
 
-if (!agencies.length) {
+if (!directory.length) {
   search.disabled = true;
   document.getElementById('revisar').disabled = true;
   searchStatus.classList.add('error');
