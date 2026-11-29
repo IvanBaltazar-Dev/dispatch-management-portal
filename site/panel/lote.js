@@ -36,7 +36,7 @@ export function createBatchEditor(save) {
     const heading = document.createElement('div');
     heading.className = 'batch-order';
     const code = document.createElement('strong');
-    code.textContent = order.codigo;
+    code.textContent = order.numero_pedido ?? order.codigo;
     const details = document.createElement('span');
     details.textContent = `${order.nombre} · ${order.agencia}`;
     const host = document.createElement('div');
@@ -51,7 +51,7 @@ export function createBatchEditor(save) {
       add.type = 'button';
       add.className = 'button ghost add-package';
       add.textContent = 'Añadir otro tamaño';
-      add.setAttribute('aria-label', `Añadir otro tamaño a ${order.codigo}`);
+      add.setAttribute('aria-label', `Añadir otro tamaño a ${order.numero_pedido ?? order.codigo}`);
       add.addEventListener('click', () => groups.add({}, { focus: true }));
       heading.append(add);
       groups.add({}, { removable: false });

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
@@ -72,6 +72,85 @@ async function createOrder(env, data = {}) {
 async function prepare(env, codigo) {
   await request(env, '/api/panel/pedidos', 'PATCH', { codigo, mercaderia: 'CAJA', cantidad: 1 });
 }
+
+test('recibe un envío pagado de Jumpseller una sola vez y muestra el número del carrito', async t => {
+  const { env, database } = testEnv(t);
+  const migration = readFileSync(new URL('../migrations/0001_documento_destinatario.sql', import.meta.url), 'utf8');
+  database.exec(migration);
+  env.JUMPSELLER_WEBHOOK_SECRET = 'firma de prueba';
+  const agency = 'Pacasmayo Las Palmeras';
+  const street = 'Av. Panamericana, mz. 023, lote 003, sector La Palmera';
+  const address = `${street}. Referencia: paradero del Muro Azul.`;
+  env.ASSETS = {
+    fetch: async url => new URL(url).pathname.endsWith('.js')
+      ? new Response('window.yiwuShalomAgencies = ' + JSON.stringify({ 'La Libertad': [[agency, address, 'PACASMAYO LAS PALMERAS']] }) + ';')
+      : Response.json({ origenes: ['LIMA'], destinos: ['PACASMAYO LAS PALMERAS'], mercaderias: ['CAJA'], maximo: 100 }),
+  };
+  const order = {
+    id: 1041,
+    status: 'Paid',
+    shipping_required: true,
+    shipping_method_name: 'Shalom · recojo en agencia',
+    shipping_address: { name: 'Persona', surname: 'Ejemplo', address: `${street} · La Libertad` },
+    additional_fields: [
+      { label: 'DNI', value: '001234567', area: 'contact' },
+      { label: 'Celular de contacto', value: '900000000', area: 'contact' },
+      { label: 'Entrega', value: 'Shalom · recojo en agencia', area: 'shipping' },
+      { label: 'Agencia Shalom', value: agency, area: 'shipping' },
+    ],
+  };
+  const endpoint = origin + '/api/jumpseller/pedido-pagado';
+  async function webhook(payload, { event = 'order_paid', store = 'yiwu-tienda-centro', alter = false } = {}) {
+    const body = JSON.stringify({ order: payload });
+    const signature = createHmac('sha256', env.JUMPSELLER_WEBHOOK_SECRET).update(body).digest('base64');
+    return panel.fetch(new Request(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Jumpseller-Store-Code': store,
+        'Jumpseller-Event': event,
+        'Jumpseller-Hmac-Sha256': signature,
+      },
+      body: alter ? body + ' ' : body,
+    }), env);
+  }
+  assert.equal((await webhook(order, { alter: true })).status, 401);
+  assert.equal((await webhook(order, { store: 'otra-tienda' })).status, 401);
+  assert.equal((await webhook(order, { event: 'order_created' })).status, 204);
+  assert.equal((await webhook({ ...order, status: 'Pending Payment' })).status, 204);
+  assert.equal((await webhook({ ...order, shipping_required: false })).status, 204);
+  assert.equal((await webhook({
+    ...order, additional_fields: order.additional_fields.map(field => field.label === 'Entrega'
+      ? { ...field, value: 'Agencia de transporte' } : field),
+  })).status, 204);
+  assert.equal((await webhook({
+    ...order, shipping_address: { ...order.shipping_address, address: 'Dirección incongruente' },
+  })).status, 422);
+  assert.equal(database.prepare('SELECT count(*) AS total FROM pedidos_despacho').get().total, 0);
+
+  const results = await Promise.all([webhook(order), webhook(order)]);
+  for (const result of results) {
+    assert.equal(result.status, 200);
+    assert.deepEqual(await result.json(), { numero_pedido: '#1041', estado: 'recibido' });
+  }
+  const stored = database.prepare('SELECT * FROM pedidos_despacho').all();
+  assert.equal(stored.length, 1);
+  assert.equal(stored[0].estado, 'recibido');
+  assert.equal(stored[0].direccion, address);
+  assert.equal(stored[0].dni, '001234567');
+  assert.equal(stored[0].celular, '900000000');
+  assert.equal(stored[0].nombre, 'Persona Ejemplo');
+  assert.equal(stored[0].notificar_whatsapp, 0);
+  const visible = await request(env, '/api/panel/pedidos?estado=recibido&buscar=%231041', 'GET');
+  assert.deepEqual(visible.pedidos.map(({ numero_pedido, shalom_destino }) => [numero_pedido, shalom_destino]),
+    [['#1041', 'PACASMAYO LAS PALMERAS']]);
+  await prepare(env, stored[0].codigo);
+  await webhook({ ...order, shipping_address: { ...order.shipping_address, name: 'Otra' } });
+  const final = database.prepare('SELECT nombre,estado FROM pedidos_despacho').all();
+  assert.equal(final.length, 1);
+  assert.equal(final[0].nombre, 'Persona Ejemplo');
+  assert.equal(final[0].estado, 'preparado');
+});
 
 function accepted() {
   return Response.json({ messages: [{ id: 'wamid.test' }] });

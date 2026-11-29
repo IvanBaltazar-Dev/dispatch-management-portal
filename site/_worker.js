@@ -2,6 +2,8 @@ const maxBodyBytes = 4096;
 const maxBatchBytes = 131072;
 const maxExportBytes = 98304;
 const maxBatchOrders = 100;
+const maxWebhookBytes = 262144;
+const jumpsellerStore = 'yiwu-tienda-centro';
 const orderCode = /^YIWU-\d{6,}$/;
 const requestId = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
 const fullName = /^\p{L}[\p{L}\p{M}.'’\-]*(?: \p{L}[\p{L}\p{M}.'’\-]*)+$/u;
@@ -14,6 +16,7 @@ const encodedDigest = /^[A-Za-z0-9_-]{43}$/;
 const limaDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Lima', dateStyle: 'short' });
 const orderColumns = `id,codigo,creado_en,agencia,departamento,direccion,nombre,dni,celular,shalom_mercaderia,shalom_cantidad,
   shalom_contacto_doc,shalom_contacto_telefono,shalom_grr,shalom_medidas,shalom_bultos,despachado_en,notificar_whatsapp,
+  CASE WHEN solicitud LIKE 'jumpseller:%' THEN '#' || substr(solicitud, 12) ELSE codigo END AS numero_pedido,
   whatsapp_preparado_en, (SELECT estado FROM avisos_whatsapp WHERE pedido_id = pedidos_despacho.id) AS aviso_whatsapp`;
 const shipmentMessage = '🎉 ¡Buenas noticias!\n\n📦 Tu pedido ya está en SHALOM, listo para ser enviado. 🚚\n\n💚 ¡Gracias por comprar en YIWU CENTER!';
 const orderPageSizes = ['25', '50', '100'];
@@ -25,7 +28,7 @@ function json(body, status = 200, headers = {}) {
   return Response.json(body, { status, headers: { ...headers, 'Cache-Control': 'no-store' } });
 }
 
-async function readJson(request, maxBytes = maxBodyBytes) {
+async function readBody(request, maxBytes) {
   const reader = request.body?.getReader();
   if (!reader) return null;
 
@@ -40,12 +43,25 @@ async function readJson(request, maxBytes = maxBodyBytes) {
       bytes.set(next.value, length);
       length += next.value.length;
     }
-    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, length)));
+    return bytes.subarray(0, length);
   } catch {
     return null;
   } finally {
     reader.releaseLock();
   }
+}
+
+function parseBody(bytes) {
+  try {
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  } catch {
+    return null;
+  }
+}
+
+async function readJson(request, maxBytes = maxBodyBytes) {
+  const bytes = await readBody(request, maxBytes);
+  return bytes && parseBody(bytes);
 }
 
 async function customerCatalog(env, pageUrl) {
@@ -116,12 +132,90 @@ async function saveOrder(db, order) {
   const written = await db.prepare(`
     INSERT INTO pedidos_despacho (solicitud, agencia, departamento, direccion, nombre, dni, celular, busqueda, notificar_whatsapp)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (solicitud) DO NOTHING RETURNING codigo
-  `).bind(...values, normalizeAgency([nombre, agencia, departamento, direccion].join(' ')), Number(notificar_whatsapp)).first('codigo');
+  `).bind(...values, normalizeAgency([nombre, agencia, departamento, direccion, order.numero_pedido].filter(Boolean).join(' ')),
+    Number(notificar_whatsapp)).first('codigo');
   if (written) return written;
   return db.prepare(`
     SELECT codigo FROM pedidos_despacho WHERE solicitud = ? AND agencia = ? AND departamento = ?
       AND direccion = ? AND nombre = ? AND dni = ? AND celular = ?
   `).bind(...values).first('codigo');
+}
+
+function registeredJumpsellerOrder(db, reference) {
+  return db.prepare('SELECT codigo FROM pedidos_despacho WHERE solicitud = ?').bind(reference).first('codigo');
+}
+
+function matchJumpsellerAgency(catalog, agency, enteredAddress) {
+  const destination = normalizeAgency(enteredAddress);
+  const matches = Object.entries(catalog).flatMap(([department, entries]) =>
+    entries.filter(([name, address, proName]) => {
+      if (!proName || cleanText(name) !== agency) return false;
+      const street = address.split(/\bref(?:erencias?)?[\s.:]/i, 1)[0].replace(/[\s,.;-]+$/, '');
+      return [address, street, `${street} · ${department}`].some(value => normalizeAgency(value) === destination);
+    }).map(([name, address]) => ({ agencia: cleanText(name), departamento: department, direccion: cleanText(address) })));
+  return matches.length === 1 ? matches[0] : null;
+}
+
+async function verifyJumpsellerBody(secret, signature, bytes) {
+  const key = await crypto.subtle.importKey(
+    'raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify'],
+  );
+  const decoded = Uint8Array.from(atob(signature), character => character.charCodeAt(0));
+  return crypto.subtle.verify('HMAC', key, decoded, bytes);
+}
+
+async function receiveJumpsellerPayment(request, env, url) {
+  if (request.method !== 'POST') return json({ error: 'Método no disponible.' }, 405, { Allow: 'POST' });
+  const secret = env.JUMPSELLER_WEBHOOK_SECRET?.trim();
+  if (!secret || !env.DB) return json({ error: 'Integración no disponible.' }, 503);
+  const signature = request.headers.get('Jumpseller-Hmac-Sha256');
+  if (request.headers.get('Jumpseller-Store-Code') !== jumpsellerStore ||
+      !/^[A-Za-z0-9+/]{43}=$/.test(signature ?? '')) return json({ error: 'Firma no válida.' }, 401);
+
+  const bytes = await readBody(request, maxWebhookBytes);
+  if (!bytes) return json({ error: 'Solicitud no válida.' }, 400);
+  if (!await verifyJumpsellerBody(secret, signature, bytes)) return json({ error: 'Firma no válida.' }, 401);
+  if (request.headers.get('Jumpseller-Event') !== 'order_paid') return new Response(null, { status: 204 });
+  const order = parseBody(bytes)?.order;
+  if (!order || !Number.isSafeInteger(order.id) || order.id <= 0) {
+    return json({ error: 'El evento no contiene un pedido válido.' }, 422);
+  }
+  const fields = new Map(Array.isArray(order.additional_fields) ? order.additional_fields.map(field => [
+    normalizeAgency(cleanText(field?.label)), cleanText(field?.value),
+  ]) : []);
+  const status = normalizeAgency(cleanText(order.status_enum || order.status));
+  const method = normalizeAgency(fields.get('ENTREGA') || cleanText(order.shipping_method_name));
+  if (status !== 'PAID' || order.shipping_required !== true || method !== 'SHALOM RECOJO EN AGENCIA') {
+    return new Response(null, { status: 204 });
+  }
+
+  const numero_pedido = `#${order.id}`;
+  const solicitud = `jumpseller:${order.id}`;
+  const received = () => json({ numero_pedido, estado: 'recibido' });
+  try {
+    if (await registeredJumpsellerOrder(env.DB, solicitud)) return received();
+    const shipping = order.shipping_address;
+    const nombre = cleanText([cleanText(shipping?.name), cleanText(shipping?.surname)].filter(Boolean).join(' '));
+    const dni = fields.get('DNI') || fields.get('DOCUMENTO');
+    const phone = fields.get('CELULAR DE CONTACTO') || cleanText(order.customer?.phone);
+    const celular = phone.replace(/[\s()-]/g, '').replace(/^\+51(?=9\d{8}$)/, '');
+    const agency = fields.get('AGENCIA SHALOM');
+    const address = cleanText(shipping?.address);
+    if (!nombre || nombre.length > 120 || !/^(?:[0-9]{8,9}|[0-9]{11})$/.test(dni ?? '') ||
+        !/^9\d{8}$/.test(celular) || !agency || !address) {
+      return json({ error: 'Faltan datos del destinatario o de la agencia.' }, 422);
+    }
+    const branch = matchJumpsellerAgency(await customerCatalog(env, url), agency, address);
+    if (!branch) return json({ error: 'La agencia del pedido debe coincidir con el catálogo de Shalom Pro.' }, 422);
+
+    const code = await saveOrder(env.DB, {
+      solicitud, numero_pedido, ...branch, nombre, dni, celular, notificar_whatsapp: false,
+    });
+    if (code || await registeredJumpsellerOrder(env.DB, solicitud)) return received();
+    return json({ error: 'Registro no confirmado.' }, 503);
+  } catch {
+    return json({ error: 'Registro no confirmado.' }, 503);
+  }
 }
 
 function ownerSessionCookie(token, age) {
@@ -516,6 +610,7 @@ async function ownerApi(request, env, url) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === '/api/jumpseller/pedido-pagado') return receiveJumpsellerPayment(request, env, url);
     if (url.pathname.startsWith('/api/panel/')) return ownerApi(request, env, url);
     if (url.pathname !== '/api/pedidos') return env.ASSETS.fetch(request);
     if (request.method !== 'POST') {

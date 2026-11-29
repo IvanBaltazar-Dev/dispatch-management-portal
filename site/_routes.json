@@ -1,5 +1,5 @@
 {
   "version": 1,
-  "include": ["/api/pedidos", "/api/panel/*"],
+  "include": ["/api/pedidos", "/api/panel/*", "/api/jumpseller/pedido-pagado"],
   "exclude": []
 }

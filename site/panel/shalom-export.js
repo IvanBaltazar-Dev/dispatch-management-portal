@@ -63,12 +63,12 @@ export async function exportShalom(pedidos, origen, catalogo) {
     const measures = bundle.medidas ?? catalogo.medidas[bundle.mercaderia];
     if (!/^[0-9]{8}$/.test(order.shalom_contacto_doc ?? '') || order.shalom_contacto_doc === '00000000' ||
         !/^[1-9]\d{7,8}$/.test(order.shalom_contacto_telefono ?? '')) {
-      throw new Error(`Completa los datos de contacto del pedido ${order.codigo}.`);
+      throw new Error(`Completa los datos de contacto del pedido ${order.numero_pedido ?? order.codigo}.`);
     }
     if (!Array.isArray(measures) || measures.length !== 4 || !measures.every(Number.isFinite) ||
         !catalogo.mercaderias.includes(bundle.mercaderia) || !catalogo.destinos.includes(order.shalom_destino) ||
         !Number.isInteger(bundle.cantidad) || bundle.cantidad < 1) {
-      throw new Error(`Completa la preparación del pedido ${order.codigo}.`);
+      throw new Error(`Completa la preparación del pedido ${order.numero_pedido ?? order.codigo}.`);
     }
 
     const rowNumber = index + 2;

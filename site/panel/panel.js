@@ -262,7 +262,7 @@ function orderButton(label, order, onClick, appearance) {
   button.type = 'button';
   button.className = `button ${appearance}`;
   button.textContent = label;
-  button.setAttribute('aria-label', `${label} ${order.codigo}`);
+  button.setAttribute('aria-label', `${label} ${order.numero_pedido ?? order.codigo}`);
   button.addEventListener('click', event => onClick(order, event));
   return button;
 }
@@ -285,7 +285,7 @@ function renderOrder(order) {
   row.setAttribute('role', 'row');
   const checkbox = document.createElement('input');
   checkbox.type = 'checkbox';
-  checkbox.setAttribute('aria-label', `Seleccionar ${order.codigo}`);
+  checkbox.setAttribute('aria-label', `Seleccionar ${order.numero_pedido ?? order.codigo}`);
   checkbox.checked = selected.has(order.codigo);
   checkbox.addEventListener('change', () => {
     if (loading) {
@@ -300,7 +300,7 @@ function renderOrder(order) {
   const selectionCell = textCell(row, '');
   selectionCell.className = 'cell-select';
   selectionCell.append(checkbox);
-  textCell(row, order.codigo, localDate.format(new Date(order.creado_en))).className = 'order-code';
+  textCell(row, order.numero_pedido ?? order.codigo, localDate.format(new Date(order.creado_en))).className = 'order-code';
   const recipient = textCell(row, order.nombre);
   const recipientDetails = document.createElement('small');
   for (const value of [`${tipoDocumento(order.dni)} ${order.dni}`, phoneLabel(order.celular)]) {
@@ -489,7 +489,7 @@ function editOrder(order) {
   if (loading) return;
   draft = order;
   const sent = Boolean(order.despachado_en);
-  byId('pedido-codigo').textContent = order.codigo;
+  byId('pedido-codigo').textContent = order.numero_pedido ?? order.codigo;
   byId('titulo-preparacion').textContent = sent ? 'Detalle del despacho' : hasPackage(order) ? 'Editar bulto' : 'Preparar bulto';
   byId('pedido-estado').replaceChildren(timeline(order));
   byId('pedido-agencia').textContent = `${order.agencia} · ${order.shalom_ubicacion || order.departamento}`;
@@ -522,7 +522,7 @@ function confirmShipment(order) {
   if (loading) return;
   shipment = order;
   const sent = Boolean(order.despachado_en);
-  byId('codigo-despacho').textContent = order.codigo;
+  byId('codigo-despacho').textContent = order.numero_pedido ?? order.codigo;
   byId('titulo-despacho').textContent = sent ? 'Volver a confirmar envío' : 'Marcar como enviado';
   byId('detalle-despacho').textContent = sent
     ? 'Se abrirá otra vez el chat del destinatario con el mensaje listo para enviar.'
@@ -552,7 +552,7 @@ function confirmDeletion(targets) {
     const code = document.createElement('strong');
     const details = document.createElement('span');
     const stage = stages.find(([key]) => key === orderStage(order))[1];
-    code.textContent = order.codigo;
+    code.textContent = order.numero_pedido ?? order.codigo;
     details.textContent = `${order.nombre} · ${stage}`;
     item.append(code, details);
     return item;
@@ -597,7 +597,7 @@ async function retryNotice(order, event) {
   try {
     const { pedido } = await api('aviso-whatsapp', { method: 'PATCH', body: JSON.stringify({ codigo: order.codigo }) });
     updateOrder(pedido);
-    status('estado-panel', `Se programó un nuevo intento de WhatsApp para ${order.codigo}.`);
+    status('estado-panel', `Se programó un nuevo intento de WhatsApp para ${order.numero_pedido ?? order.codigo}.`);
   } catch (error) {
     if (error.status === 401) setLogin('La sesión venció. Vuelve a ingresar.');
     else status('estado-panel', error.message, true);
@@ -791,7 +791,7 @@ shipmentSave.addEventListener('click', async () => {
     const { pedido, enlace_whatsapp } = await api('despacho', { method: 'PATCH', body: JSON.stringify({ codigo }) });
     shipmentDialog.close();
     updateOrder(pedido);
-    status('estado-panel', `${codigo} · Mensaje listo en WhatsApp.`);
+    status('estado-panel', `${pedido.numero_pedido ?? codigo} · Mensaje listo en WhatsApp.`);
     if (chat && !chat.closed) chat.location.replace(enlace_whatsapp);
     else window.location.assign(enlace_whatsapp);
   } catch (error) {
@@ -872,7 +872,7 @@ form.addEventListener('submit', async event => {
     });
     dialog.close();
     updateOrder(pedido);
-    status('estado-panel', `Preparación de ${pedido.codigo} guardada.`);
+    status('estado-panel', `Preparación de ${pedido.numero_pedido ?? pedido.codigo} guardada.`);
   } catch (error) {
     if (error.status === 401) setLogin('La sesión venció. Vuelve a ingresar.');
     else status('error-envio', error.message, true);
