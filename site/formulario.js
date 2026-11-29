@@ -346,9 +346,11 @@ confirmButton.addEventListener('click', async () => {
       if (!/^YIWU-\d{6,}$/.test(receipt?.codigo)) receipt = undefined;
     }
     if (!receipt) {
-      orderStatus.textContent = response.status === 422
-        ? 'Revisa los datos y la agencia elegida antes de volver a guardar.'
-        : 'No pudimos confirmar el guardado. Vuelve a intentarlo.';
+      const errors = {
+        422: 'Revisa los datos y la agencia elegida antes de volver a guardar.',
+        429: 'Hay muchos intentos de registro. Espera un minuto y vuelve a intentar.',
+      };
+      orderStatus.textContent = errors[response.status] ?? 'No pudimos confirmar el guardado. Vuelve a intentarlo.';
     }
   } catch {
     orderStatus.textContent = 'No pudimos confirmar el guardado. Vuelve a intentarlo.';

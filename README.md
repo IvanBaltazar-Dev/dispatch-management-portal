@@ -20,7 +20,9 @@ Portal para registrar solicitudes de envío y organizar el despacho de pedidos. 
 
 Ejecuta `setup/esquema-d1.sql` al crear la base D1. Antes de publicar el panel, aplica `setup/avisos-whatsapp-d1.sql` y luego `setup/confirmacion-whatsapp-d1.sql` en esa base. Aplica cada migración una sola vez y conecta la base al proyecto con el nombre `DB`.
 
-Después de esas migraciones, ejecuta `npx wrangler d1 migrations apply yiwu-despachos --remote --config <archivo>` antes de publicar el formulario. Usa una configuración de Wrangler que vincule esa base D1 y apunte `migrations_dir` a `migrations/`. La migración amplía el documento del destinatario a 8, 9 u 11 dígitos y conserva los pedidos y avisos registrados.
+Después de esas migraciones, ejecuta `npx wrangler d1 migrations apply yiwu-despachos --remote --config <archivo>` antes de publicar el formulario. Usa una configuración de Wrangler que vincule esa base D1 y apunte `migrations_dir` a `migrations/`. Las migraciones amplían los formatos de documento y crean los controles de seguridad del registro. Los números de los pedidos importados de Jumpseller se conservan por separado para impedir que un reintento vuelva a registrar un despacho eliminado.
+
+El formulario admite hasta 12 intentos por minuto por IP y 120 en conjunto. El panel admite hasta 8 intentos de inicio de sesión por IP y 64 para la cuenta en 15 minutos. Las solicitudes que exceden el límite reciben el estado HTTP 429.
 
 El formulario viene con el WhatsApp del asesor de YIWU configurado en el enlace de ayuda. Para cambiarlo, define `YIWU_WHATSAPP_NUMBER` como texto en formato internacional en **Variables and Secrets**. El formulario usa el número de esa variable al guardar el pedido y la compilación lo usa para el enlace de ayuda. Registra `YIWU_OWNER_USERNAME` como texto con el nombre de usuario del panel. Si omites esta variable, el usuario es `yiwu`.
 

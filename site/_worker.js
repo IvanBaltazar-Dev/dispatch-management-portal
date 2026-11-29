@@ -12,6 +12,10 @@ const ownerCookie = '__Host-yiwu_owner';
 const sessionSeconds = 3600;
 const attemptSeconds = 900;
 const maxLoginAttempts = 8;
+const maxAccountLoginAttempts = 64;
+const registrationSeconds = 60;
+const maxRegistrationsPerOrigin = 12;
+const maxRegistrations = 120;
 const encodedDigest = /^[A-Za-z0-9_-]{43}$/;
 const limaDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Lima', dateStyle: 'short' });
 const orderColumns = `id,codigo,creado_en,agencia,departamento,direccion,nombre,dni,celular,shalom_mercaderia,shalom_cantidad,
@@ -131,9 +135,11 @@ async function saveOrder(db, order) {
   const values = [solicitud, agencia, departamento, direccion, nombre, dni, celular];
   const written = await db.prepare(`
     INSERT INTO pedidos_despacho (solicitud, agencia, departamento, direccion, nombre, dni, celular, busqueda, notificar_whatsapp)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (solicitud) DO NOTHING RETURNING codigo
+    SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
+    WHERE NOT EXISTS (SELECT 1 FROM pedidos_jumpseller_recibidos WHERE solicitud = ?)
+    ON CONFLICT (solicitud) DO NOTHING RETURNING codigo
   `).bind(...values, normalizeAgency([nombre, agencia, departamento, direccion, order.numero_pedido].filter(Boolean).join(' ')),
-    Number(notificar_whatsapp)).first('codigo');
+    Number(notificar_whatsapp), solicitud).first('codigo');
   if (written) return written;
   return db.prepare(`
     SELECT codigo FROM pedidos_despacho WHERE solicitud = ? AND agencia = ? AND departamento = ?
@@ -142,7 +148,8 @@ async function saveOrder(db, order) {
 }
 
 function registeredJumpsellerOrder(db, reference) {
-  return db.prepare('SELECT codigo FROM pedidos_despacho WHERE solicitud = ?').bind(reference).first('codigo');
+  return db.prepare('SELECT 1 AS recibido FROM pedidos_jumpseller_recibidos WHERE solicitud = ?')
+    .bind(reference).first('recibido');
 }
 
 function matchJumpsellerAgency(catalog, agency, enteredAddress) {
@@ -237,6 +244,32 @@ async function digest(text) {
   return new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
 }
 
+async function reserveRequest(db, request, scope, verifier, seconds, originLimit, totalLimit) {
+  const ip = request.headers.get('CF-Connecting-IP');
+  const origin = ip && verifier ? base64Url(await digest(`limites:${scope}:${verifier}:${ip}`)) : 'sin-ip';
+  const now = Math.floor(Date.now() / 1000);
+  // Reserva ambos cupos en una sola sentencia para que el límite se aplique también a solicitudes simultáneas.
+  const [reservation] = await db.batch([
+    db.prepare(`
+      WITH cuotas(origen, maximo) AS (VALUES (?, ?), (?, ?))
+      INSERT INTO limites_solicitudes (origen, vence_en, intentos)
+      SELECT origen, ?, 1 FROM cuotas WHERE NOT EXISTS (
+        SELECT 1 FROM cuotas JOIN limites_solicitudes USING (origen)
+        WHERE vence_en > ? AND intentos >= maximo
+      )
+      ON CONFLICT (origen) DO UPDATE SET
+        intentos = CASE WHEN vence_en <= ? THEN 1 ELSE intentos + 1 END,
+        vence_en = CASE WHEN vence_en <= ? THEN excluded.vence_en ELSE vence_en END
+    `).bind(`${scope}:${origin}`, originLimit, scope, totalLimit, now + seconds, now, now, now),
+    db.prepare(`
+      DELETE FROM limites_solicitudes WHERE origen IN (
+        SELECT origen FROM limites_solicitudes WHERE vence_en <= ? ORDER BY vence_en LIMIT 16
+      )
+    `).bind(now),
+  ]);
+  return reservation.meta.changes === 2;
+}
+
 async function sessionKey(verifier, token, ownerUsername) {
   const account = ownerUsername === 'yiwu' ? verifier : `${ownerUsername}:${verifier}`;
   return base64Url(await digest(`sesion:${account}:${token}`));
@@ -249,31 +282,20 @@ async function startOwnerSession(request, db, verifier, ownerUsername) {
   if (!usuario || usuario.length > 254 || typeof password !== 'string' || !password || password.length > 512) {
     return json({ error: 'Ingresa tu usuario y contraseña.' }, 400);
   }
-  const now = Math.floor(Date.now() / 1000);
-  const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
-  const origin = base64Url(await digest(`intentos:${verifier}:${ip}`));
-  const count = await db.prepare('SELECT intentos FROM intentos_panel WHERE origen = ? AND vence_en > ?')
-    .bind(origin, now).first('intentos');
-  if (count >= maxLoginAttempts) return json({ error: 'Demasiados intentos. Vuelve a intentar en unos minutos.' }, 429);
+  if (!await reserveRequest(db, request, 'panel', verifier, attemptSeconds, maxLoginAttempts, maxAccountLoginAttempts)) {
+    return json({ error: 'Demasiados intentos. Vuelve a intentar en unos minutos.' }, 429, { 'Retry-After': String(attemptSeconds) });
+  }
 
   const correct = crypto.subtle.timingSafeEqual(
     new TextEncoder().encode(verifier), new TextEncoder().encode(base64Url(await digest(password)))
   );
   if (!correct || usuario.toLowerCase() !== ownerUsername) {
-    await db.prepare(`
-      INSERT INTO intentos_panel (origen, vence_en, intentos) VALUES (?, ?, 1)
-      ON CONFLICT (origen) DO UPDATE SET
-        intentos = CASE WHEN vence_en <= ? THEN 1 ELSE intentos + 1 END,
-        vence_en = CASE WHEN vence_en <= ? THEN excluded.vence_en ELSE vence_en END
-      WHERE vence_en <= ? OR intentos < ?
-    `).bind(origin, now + attemptSeconds, now, now, now, maxLoginAttempts).run();
     return json({ error: 'Revisa tu usuario y contraseña.' }, 401);
   }
+  const now = Math.floor(Date.now() / 1000);
   const token = base64Url(crypto.getRandomValues(new Uint8Array(32)));
   await db.batch([
     db.prepare('DELETE FROM sesiones_panel WHERE vence_en <= ?').bind(now),
-    db.prepare('DELETE FROM intentos_panel WHERE origen = ?').bind(origin),
-    db.prepare('DELETE FROM intentos_panel WHERE vence_en <= ?').bind(now),
     db.prepare('INSERT INTO sesiones_panel (clave, vence_en) VALUES (?, ?)').bind(await sessionKey(verifier, token, ownerUsername), now + sessionSeconds),
   ]);
   return json({ ok: true }, 200, { 'Set-Cookie': ownerSessionCookie(token, sessionSeconds) });
@@ -648,6 +670,11 @@ export default {
 
     if (!env.DB) return json({ error: 'Registro no disponible' }, 503);
     try {
+      if (!await reserveRequest(env.DB, request, 'registro', env.YIWU_OWNER_PASSWORD_HASH?.trim(),
+        registrationSeconds, maxRegistrationsPerOrigin, maxRegistrations)) {
+        return json({ error: 'Hay muchos intentos de registro. Espera un minuto y vuelve a intentar.' }, 429,
+          { 'Retry-After': String(registrationSeconds) });
+      }
       if (!await catalogContainsOrder(env, url, order)) return json({ error: 'La agencia elegida no está disponible para este despacho.' }, 422);
 
       const codigo = await saveOrder(env.DB, { ...order, solicitud: order.solicitud.toLowerCase() });

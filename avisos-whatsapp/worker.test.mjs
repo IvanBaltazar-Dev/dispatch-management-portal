@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHash, createHmac, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
@@ -14,11 +14,14 @@ const session = createHash('sha256').update(`sesion:${verifier}:${token}`).diges
 const schema = readFileSync(new URL('../setup/esquema-d1.sql', import.meta.url), 'utf8');
 const migration = readFileSync(new URL('../setup/avisos-whatsapp-d1.sql', import.meta.url), 'utf8');
 const confirmationMigration = readFileSync(new URL('../setup/confirmacion-whatsapp-d1.sql', import.meta.url), 'utf8');
+const documentMigration = readFileSync(new URL('../migrations/0001_documento_destinatario.sql', import.meta.url), 'utf8');
+const securityMigration = readFileSync(new URL('../migrations/0002_seguridad_api.sql', import.meta.url), 'utf8');
+crypto.subtle.timingSafeEqual ??= timingSafeEqual;
 
-function testEnv(t, beforeMigration = '') {
+function testEnv(t, beforeMigration = '', beforeSecurityMigration = '') {
   const database = new DatabaseSync(':memory:');
   t.after(() => database.close());
-  database.exec(schema + beforeMigration + migration + confirmationMigration);
+  database.exec(schema + beforeMigration + migration + confirmationMigration + beforeSecurityMigration + securityMigration);
   database.prepare('INSERT INTO sesiones_panel VALUES (?, unixepoch() + 3600)').run(session);
   const db = {
     prepare(sql) {
@@ -51,22 +54,30 @@ function testEnv(t, beforeMigration = '') {
   return { env, database };
 }
 
-async function request(env, path, method, body, expected = 200) {
-  const response = await panel.fetch(new Request(origin + path, {
+function send(env, path, method, body, headers = {}) {
+  return panel.fetch(new Request(origin + path, {
     method,
-    headers: { Origin: origin, 'Content-Type': 'application/json', Cookie: `__Host-yiwu_owner=${token}` },
+    headers: { Origin: origin, 'Content-Type': 'application/json', Cookie: `__Host-yiwu_owner=${token}`, ...headers },
     body: JSON.stringify(body),
   }), env);
+}
+
+async function request(env, path, method, body, expected = 200, headers = {}) {
+  const response = await send(env, path, method, body, headers);
   const data = await response.json();
   assert.equal(response.status, expected, JSON.stringify(data));
   return data;
 }
 
-async function createOrder(env, data = {}) {
-  return (await request(env, '/api/pedidos', 'POST', {
+function orderData(data = {}) {
+  return {
     solicitud: randomUUID(), agencia: 'LIMA', departamento: 'Lima', direccion: 'Av. Prueba',
     nombre: 'Cliente Prueba', dni: '00000001', celular: testPhone, ...data,
-  })).codigo;
+  };
+}
+
+async function createOrder(env, data = {}, headers = {}) {
+  return (await request(env, '/api/pedidos', 'POST', orderData(data), 200, headers)).codigo;
 }
 
 async function prepare(env, codigo) {
@@ -74,9 +85,10 @@ async function prepare(env, codigo) {
 }
 
 test('recibe un envío pagado de Jumpseller una sola vez y muestra el número del carrito', async t => {
-  const { env, database } = testEnv(t);
-  const migration = readFileSync(new URL('../migrations/0001_documento_destinatario.sql', import.meta.url), 'utf8');
-  database.exec(migration);
+  const { env, database } = testEnv(t, '', documentMigration + `
+    INSERT INTO pedidos_despacho (solicitud, agencia, departamento, direccion, nombre, dni, celular, busqueda)
+    VALUES ('jumpseller:1040', 'LIMA', 'Lima', 'Av. Prueba', 'Cliente Prueba', '00000001', '${testPhone}', 'CLIENTE');
+  `);
   env.JUMPSELLER_WEBHOOK_SECRET = 'firma de prueba';
   const agency = 'Pacasmayo Las Palmeras';
   const street = 'Av. Panamericana, mz. 023, lote 003, sector La Palmera';
@@ -114,6 +126,11 @@ test('recibe un envío pagado de Jumpseller una sola vez y muestra el número de
       body: alter ? body + ' ' : body,
     }), env);
   }
+  const previous = database.prepare("SELECT codigo FROM pedidos_despacho WHERE solicitud = 'jumpseller:1040'").get();
+  await request(env, '/api/panel/pedidos', 'DELETE', { codigo: previous.codigo });
+  assert.equal((await webhook({ ...order, id: 1040 })).status, 200);
+  assert.equal(database.prepare('SELECT count(*) AS total FROM pedidos_despacho').get().total, 0);
+
   assert.equal((await webhook(order, { alter: true })).status, 401);
   assert.equal((await webhook(order, { store: 'otra-tienda' })).status, 401);
   assert.equal((await webhook(order, { event: 'order_created' })).status, 204);
@@ -150,6 +167,47 @@ test('recibe un envío pagado de Jumpseller una sola vez y muestra el número de
   assert.equal(final.length, 1);
   assert.equal(final[0].nombre, 'Persona Ejemplo');
   assert.equal(final[0].estado, 'preparado');
+  await request(env, '/api/panel/pedidos', 'DELETE', { codigo: stored[0].codigo });
+  assert.equal((await webhook(order)).status, 200);
+  assert.equal(database.prepare('SELECT count(*) AS total FROM pedidos_despacho').get().total, 0);
+  assert.equal(database.prepare('SELECT count(*) AS total FROM pedidos_jumpseller_recibidos').get().total, 2);
+});
+
+test('aplica los límites del registro por origen y en conjunto bajo concurrencia', async t => {
+  const { env, database } = testEnv(t);
+  const submit = (ip) => send(env, '/api/pedidos', 'POST', orderData(), { 'CF-Connecting-IP': ip });
+  const first = await Promise.all(Array.from({ length: 14 }, () => submit('192.0.2.1')));
+  assert.equal(first.filter(result => result.status === 200).length, 12);
+  const limited = first.filter(result => result.status === 429);
+  assert.equal(limited.length, 2);
+  assert.equal(limited[0].headers.get('Retry-After'), '60');
+
+  const distributed = await Promise.all(Array.from({ length: 109 }, (_, index) => submit(`192.0.2.${index + 2}`)));
+  assert.equal(distributed.filter(result => result.status === 200).length, 108);
+  assert.equal(distributed.filter(result => result.status === 429).length, 1);
+  assert.equal(database.prepare('SELECT count(*) AS total FROM pedidos_despacho').get().total, 120);
+  database.exec('UPDATE limites_solicitudes SET vence_en = 0');
+  assert.equal((await submit('192.0.2.1')).status, 200);
+});
+
+test('reserva intentos de acceso por IP y por cuenta antes de verificar la contraseña', async t => {
+  const { env, database } = testEnv(t);
+  const login = (ip, password = 'contraseña incorrecta') =>
+    send(env, '/api/panel/sesion', 'POST', { usuario: 'yiwu', password }, { 'CF-Connecting-IP': ip, Cookie: '' });
+  const first = await Promise.all(Array.from({ length: 12 }, () => login('192.0.2.1')));
+  assert.equal(first.filter(result => result.status === 401).length, 8);
+  assert.equal(first.filter(result => result.status === 429).length, 4);
+
+  const rest = await Promise.all(Array.from({ length: 57 }, (_, index) => login(`192.0.2.${index + 2}`)));
+  assert.equal(rest.filter(result => result.status === 401).length, 56);
+  assert.equal(rest.filter(result => result.status === 429).length, 1);
+  assert.equal((await login('192.0.2.99', 'test password')).status, 429);
+  assert.equal((await send(env, '/api/panel/pedidos', 'GET')).status, 200);
+
+  database.exec('UPDATE limites_solicitudes SET vence_en = 0');
+  const allowed = await login('192.0.2.1', 'test password');
+  assert.equal(allowed.status, 200);
+  assert.match(allowed.headers.get('Set-Cookie'), /Secure; HttpOnly; SameSite=Strict/);
 });
 
 function accepted() {
@@ -168,8 +226,7 @@ test('migra los documentos del destinatario sin perder pedidos, avisos ni códig
   const order = database.prepare('SELECT * FROM pedidos_despacho').get();
   const notice = database.prepare('SELECT * FROM avisos_whatsapp').get();
   assert.ok(notice);
-  const migration = readFileSync(new URL('../migrations/0001_documento_destinatario.sql', import.meta.url), 'utf8');
-  database.exec(`BEGIN; ${migration} COMMIT;`);
+  database.exec(`BEGIN; ${documentMigration} COMMIT;`);
   assert.deepEqual(database.prepare('SELECT * FROM pedidos_despacho').get(), order);
   assert.deepEqual(database.prepare('SELECT * FROM avisos_whatsapp').get(), notice);
   assert.deepEqual(database.prepare('PRAGMA foreign_key_check').all(), []);
@@ -287,7 +344,8 @@ test('procesa un lote de cien pedidos en varias ejecuciones sin repetir avisos',
   const { env } = testEnv(t);
   const pedidos = [];
   for (let index = 0; index < 100; index++) {
-    const codigo = await createOrder(env, { notificar_whatsapp: true });
+    const codigo = await createOrder(env, { notificar_whatsapp: true },
+      { 'CF-Connecting-IP': `192.0.2.${Math.floor(index / 10) + 1}` });
     pedidos.push({ codigo, mercaderia: 'CAJA', cantidad: 1 });
   }
   await request(env, '/api/panel/lote', 'PATCH', { accion: 'preparar', pedidos });
