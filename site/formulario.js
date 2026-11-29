@@ -38,28 +38,32 @@ function splitAddress(address) {
   return { street, reference: reference.charAt(0).toUpperCase() + reference.slice(1) };
 }
 
-const shippingVia = document.getElementById('via-shalom');
 const viaLabel = via => via === 'aereo' ? 'Aéreo' : 'Terrestre';
+function describeVia(element, via) {
+  element.textContent = `Envío ${viaLabel(via).toLowerCase()}`;
+  element.dataset.via = via;
+}
+
 const directory = Object.entries(window.yiwuShalomAgencies || {}).flatMap(([department, branches]) =>
-  branches.filter(([, , proName]) => Boolean(proName)).map(([name, address, proName, detail = {}]) => {
-    const title = normalize(name);
-    const place = [...new Set([detail.distrito, detail.provincia, department].filter(Boolean))].join(' · ');
-    const location = normalize(`${place} ${address} ${proName}`);
-    return {
-      name,
-      department,
-      address,
-      place,
-      ...splitAddress(address),
-      map: detail.mapa,
-      aereo: detail.aereo === true,
-      terrestre: detail.terrestre !== false,
-      title: ` ${title} `,
-      location: ` ${location} `,
-      titleWords: title.split(' '),
-      locationWords: location.split(' '),
-    };
-  })
+  branches.filter(([, , proName, detail = {}]) => proName && (detail.terrestre !== false || detail.aereo === true))
+    .map(([name, address, proName, detail = {}]) => {
+      const title = normalize(name);
+      const place = [...new Set([detail.distrito, detail.provincia, department].filter(Boolean))].join(' · ');
+      const location = normalize(`${place} ${address} ${proName}`);
+      return {
+        name,
+        department,
+        address,
+        place,
+        ...splitAddress(address),
+        map: detail.mapa,
+        via: detail.aereo === true ? 'aereo' : 'terrestre',
+        title: ` ${title} `,
+        location: ` ${location} `,
+        titleWords: title.split(' '),
+        locationWords: location.split(' '),
+      };
+    })
 );
 
 let selectedAgency;
@@ -78,6 +82,7 @@ function selectAgency(agency) {
   document.getElementById('agencia-ubicacion').textContent = agency.place;
   document.getElementById('agencia-direccion').textContent = agency.street;
   showReference('agencia-referencia', agency.reference);
+  describeVia(document.getElementById('agencia-via'), agency.via);
   const mapLink = document.getElementById('agencia-mapa');
   if (agency.map) mapLink.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(agency.map)}`;
   mapLink.hidden = !agency.map;
@@ -118,8 +123,7 @@ function similarAgencyRank(agency, terms) {
 function findAgencies(terms, query) {
   if (query.length < 2) return { matches: [], similar: false };
 
-  const agencies = directory.filter(agency => agency[shippingVia.value]);
-  const exact = agencies.filter(agency => terms.every(term =>
+  const exact = directory.filter(agency => terms.every(term =>
     agency.title.includes(` ${term}`) || agency.location.includes(` ${term}`)
   ));
   if (exact.length) {
@@ -132,7 +136,7 @@ function findAgencies(terms, query) {
     return { matches: exact, similar: false };
   }
 
-  const matches = agencies.map(agency => ({ agency, rank: similarAgencyRank(agency, terms) }))
+  const matches = directory.map(agency => ({ agency, rank: similarAgencyRank(agency, terms) }))
     .filter(result => result.rank > 0)
     .sort((left, right) => right.rank - left.rank)
     .map(result => result.agency);
@@ -150,6 +154,7 @@ function renderAgencies() {
     const label = document.createElement('strong');
     const location = document.createElement('span');
     const address = document.createElement('span');
+    const service = document.createElement('span');
     button.type = 'button';
     button.className = 'agency-option';
     label.textContent = agency.name;
@@ -157,7 +162,9 @@ function renderAgencies() {
     location.textContent = agency.place;
     address.className = 'agency-address';
     address.textContent = agency.street;
-    button.append(label, location, address);
+    service.className = 'agency-service';
+    describeVia(service, agency.via);
+    button.append(label, location, address, service);
     button.addEventListener('click', () => selectAgency(agency));
     item.append(button);
     return item;
@@ -232,7 +239,7 @@ function shipmentDetails() {
     agencia: cleanText(selectedAgency.name),
     departamento: cleanText(selectedAgency.department),
     direccion: cleanText(selectedAgency.address),
-    via_shalom: shippingVia.value,
+    via_shalom: selectedAgency.via,
     nombre: cleanText(nameInput.value),
     dni: dniInput.value,
     celular: phoneInput.value,
@@ -257,12 +264,6 @@ function buildMessage(shipment, code) {
   ].join('\n');
 }
 
-shippingVia.addEventListener('change', () => {
-  selectedAgency = undefined;
-  selection.hidden = true;
-  finder.hidden = false;
-  renderAgencies();
-});
 search.addEventListener('input', renderAgencies);
 
 search.addEventListener('keydown', event => {
@@ -304,7 +305,7 @@ form.addEventListener('submit', event => {
   summaryFields.agencia.textContent = selectedAgency.name;
   summaryFields.ubicacion.textContent = selectedAgency.place;
   summaryFields.direccion.textContent = selectedAgency.street;
-  document.getElementById('resumen-via').textContent = viaLabel(shipment.via_shalom);
+  describeVia(document.getElementById('resumen-via'), shipment.via_shalom);
   showReference('resumen-referencia', selectedAgency.reference);
   review.showModal();
   confirmButton.focus();
