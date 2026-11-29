@@ -65,7 +65,7 @@ export async function exportShalom(pedidos, origen, catalogo) {
         !/^[1-9]\d{7,8}$/.test(order.shalom_contacto_telefono ?? '')) {
       throw new Error(`Completa los datos de contacto del pedido ${order.numero_pedido ?? order.codigo}.`);
     }
-    if (!order.shalom_exportable || order.via_shalom !== 'terrestre' || !catalogo.destinos.includes(order.shalom_destino)) {
+    if (!order.shalom_exportable || !catalogo.destinos.includes(order.shalom_destino)) {
       throw new Error(`El pedido ${order.numero_pedido ?? order.codigo} requiere registro manual en Shalom.`);
     }
     if (!Array.isArray(measures) || measures.length !== 4 || !measures.every(Number.isFinite) ||

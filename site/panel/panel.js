@@ -89,16 +89,15 @@ let extraPackages;
 let shipmentPackages;
 
 const hasPackage = order => Boolean(order.shalom_mercaderia && order.shalom_cantidad);
-const isReady = order => hasPackage(order) && Boolean(order.shalom_destino) && !order.despachado_en;
+const isReady = order => hasPackage(order) && !order.despachado_en;
 const isExportable = order => isReady(order) && order.shalom_exportable === true;
 const handlingLabels = {
-  excel: 'Terrestre · Excel',
-  aereo: 'Aéreo · Registro manual',
+  excel: 'Coincide con formato Shalom Pro',
+  manual: 'Registro manual',
 };
 
 function handlingOf(order) {
-  if (order.via_shalom === 'aereo') return 'aereo';
-  return order.shalom_exportable ? 'excel' : '';
+  return order.shalom_exportable ? 'excel' : 'manual';
 }
 
 function setHandlingLabel(label, handling) {
@@ -212,8 +211,8 @@ function updateSelection() {
   const manualNote = byId('lote-registro-manual');
   manualNote.hidden = !manualCount;
   manualNote.textContent = manualCount === 1
-    ? '1 envío aéreo para registrar manualmente en Shalom.'
-    : `${manualCount} envíos aéreos para registrar manualmente en Shalom.`;
+    ? '1 pedido requiere registro manual en Shalom.'
+    : `${manualCount} pedidos requieren registro manual en Shalom.`;
 }
 
 function updateFilterControls() {
@@ -539,8 +538,7 @@ function editOrder(order) {
   byId('pedido-documento').textContent = `${tipoDocumento(order.dni)} ${order.dni} · ${phoneLabel(order.celular)}`;
   const handling = handlingOf(order);
   setHandlingLabel(byId('pedido-modalidad'), handling);
-  byId('destino-por-revisar').hidden = Boolean(order.shalom_destino);
-  byId('pedido-registro-manual').hidden = sent || handling !== 'aereo' || !order.shalom_destino;
+  byId('pedido-registro-manual').hidden = sent || handling !== 'manual';
   const [first, ...others] = packagesOf(order);
   form.elements.mercaderia.value = first?.mercaderia || '';
   form.elements.cantidad.value = first?.cantidad ?? 1;

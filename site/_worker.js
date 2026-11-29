@@ -85,44 +85,38 @@ async function shipmentCatalog(env, pageUrl) {
   ]);
   if (!response.ok) throw new Error('Catálogo de Shalom Pro no disponible');
   const excel = await response.json();
-  return { directory, excel, terrestrialNames: new Set(excel.destinos) };
+  return { directory, excel, excelDestinations: new Set(excel.destinos) };
 }
 
-function servesVia(proName, detail, via, terrestrialNames) {
+function servesVia(proName, detail, via, excelDestinations) {
   return via === 'aereo' ? Boolean(proName) && detail.aereo === true
-    : detail.terrestre !== false && terrestrialNames.has(proName);
+    : excelDestinations.has(proName);
 }
 
 async function catalogContainsOrder(env, pageUrl, order) {
-  const { directory, terrestrialNames } = await shipmentCatalog(env, pageUrl);
+  const { directory, excelDestinations } = await shipmentCatalog(env, pageUrl);
   if (!Object.hasOwn(directory, order.departamento)) return false;
   return directory[order.departamento].some(([name, address, proName, detail = {}]) =>
-    servesVia(proName, detail, order.via_shalom, terrestrialNames) && cleanText(name) === order.agencia && cleanText(address) === order.direccion
+    servesVia(proName, detail, order.via_shalom, excelDestinations) && cleanText(name) === order.agencia && cleanText(address) === order.direccion
   );
 }
 
 async function panelCatalog(env, pageUrl) {
-  const { directory, excel: { origenes, mercaderias, maximo }, terrestrialNames } = await shipmentCatalog(env, pageUrl);
+  const { directory, excel: { origenes, mercaderias, maximo }, excelDestinations } = await shipmentCatalog(env, pageUrl);
   const branches = new Map();
   for (const [department, entries] of Object.entries(directory)) {
     const labels = new Map();
     for (const [name, , proName, detail = {}] of entries) {
-      const terrestrial = servesVia(proName, detail, 'terrestre', terrestrialNames);
-      const aerial = servesVia(proName, detail, 'aereo');
-      if (!terrestrial && !aerial) continue;
+      const exportable = excelDestinations.has(proName);
+      if (!exportable && !servesVia(proName, detail, 'aereo')) continue;
       const place = [...new Set([detail.distrito, detail.provincia, department].filter(Boolean))].join(' · ');
-      labels.set(normalizeAgency(name), { name: cleanText(name), proName, terrestrial, aerial, place, search: normalizeAgency(`${name} ${place} ${proName}`) });
+      labels.set(normalizeAgency(name), { name: cleanText(name), proName, exportable, place, search: normalizeAgency(`${name} ${place} ${proName}`) });
     }
     branches.set(department, labels);
   }
 
-  function destinationFor(order) {
-    const branch = branches.get(order.departamento)?.get(normalizeAgency(order.agencia));
-    if (order.via_shalom === 'aereo' ? branch?.aerial : branch?.terrestrial) return branch;
-    return null;
-  }
-
-  const canExport = order => order.via_shalom === 'terrestre' && Boolean(destinationFor(order));
+  const destinationFor = order => branches.get(order.departamento)?.get(normalizeAgency(order.agencia));
+  const canExport = order => destinationFor(order)?.exportable === true;
 
   return {
     origenes,
@@ -142,7 +136,7 @@ async function panelCatalog(env, pageUrl) {
       return {
         ...order,
         shalom_destino: branch?.proName ?? null,
-        shalom_exportable: canExport(order),
+        shalom_exportable: branch?.exportable === true,
         shalom_ubicacion: branch?.place ?? order.departamento,
         // RETURNING puede leer la fila antes de que el trigger cree el aviso.
         aviso_whatsapp: order.aviso_whatsapp ?? (scheduledNotice ? 'pendiente' : null),
@@ -175,11 +169,11 @@ function registeredJumpsellerOrder(db, reference) {
     .bind(reference).first('recibido');
 }
 
-function matchJumpsellerAgency({ directory, terrestrialNames }, agency, enteredAddress, via) {
+function matchJumpsellerAgency({ directory, excelDestinations }, agency, enteredAddress, via) {
   const destination = normalizeAgency(enteredAddress);
   const matches = Object.entries(directory).flatMap(([department, entries]) =>
     entries.filter(([name, address, proName, detail = {}]) => {
-      if (!servesVia(proName, detail, via, terrestrialNames) || cleanText(name) !== agency) return false;
+      if (!servesVia(proName, detail, via, excelDestinations) || cleanText(name) !== agency) return false;
       const street = address.split(/\bref(?:erencias?)?[\s.:]/i, 1)[0].replace(/[\s,.;-]+$/, '');
       return [address, street, `${street} · ${department}`].some(value => normalizeAgency(value) === destination);
     }).map(([name, address]) => ({ agencia: cleanText(name), departamento: department, direccion: cleanText(address) })));
@@ -491,8 +485,8 @@ async function confirmOwnerShipment(request, env, url) {
   const [row, catalog] = await Promise.all([readOrder(env.DB, body.codigo), panelCatalog(env, url)]);
   if (!row) return json({ error: 'El pedido ya no está disponible.' }, 404);
   const order = catalog.withDestination(row);
-  if (!order.despachado_en && (!order.shalom_destino || !catalog.mercaderias.includes(order.shalom_mercaderia) || !order.shalom_cantidad)) {
-    return json({ error: 'Guarda la preparación y verifica el destino antes de marcar el envío.' }, 409);
+  if (!order.despachado_en && (!catalog.mercaderias.includes(order.shalom_mercaderia) || !order.shalom_cantidad)) {
+    return json({ error: 'Guarda la preparación antes de marcar el envío.' }, 409);
   }
   const [saved] = await shipOrders(env.DB, [row], true);
   if (!saved?.despachado_en) return json({ error: 'El pedido cambió. Actualiza el listado y vuelve a intentarlo.' }, 409);
@@ -504,8 +498,7 @@ async function shipmentCandidates(db, codes, catalog) {
   const { results } = await db.prepare(`
     SELECT ${orderColumns} FROM pedidos_despacho WHERE codigo IN (SELECT value FROM json_each(?))
   `).bind(JSON.stringify(codes)).all();
-  return results.filter(row => row.shalom_cantidad && catalog.mercaderias.includes(row.shalom_mercaderia) &&
-    catalog.withDestination(row).shalom_destino);
+  return results.filter(row => row.shalom_cantidad && catalog.mercaderias.includes(row.shalom_mercaderia));
 }
 
 async function shipOrders(db, orders, prepareWhatsApp = false) {
@@ -600,10 +593,10 @@ async function saveOwnerExport(request, env, url) {
     return json({ error: 'La selección contiene pedidos inválidos o repetidos.' }, 422);
   }
   const { results: selectedOrders } = await env.DB.prepare(`
-    SELECT codigo, agencia, departamento, via_shalom, shalom_bultos FROM pedidos_despacho
+    SELECT codigo, agencia, departamento, shalom_bultos FROM pedidos_despacho
     WHERE codigo IN (SELECT value FROM json_each(?)) AND estado = 'preparado'
   `).bind(JSON.stringify(codes)).all();
-  const exportConflict = () => json({ error: 'El Excel admite pedidos terrestres preparados con un destino de la plantilla.' }, 409);
+  const exportConflict = () => json({ error: 'El Excel admite pedidos preparados cuyo destino coincide con la plantilla de Shalom Pro.' }, 409);
   if (selectedOrders.length !== codes.length || !selectedOrders.every(catalog.canExport)) return exportConflict();
   const rowCount = selectedOrders.reduce((count, order) => count + (JSON.parse(order.shalom_bultos)?.length || 1), 0);
   if (rowCount > catalog.maximo) return json({ error: `El Excel admite hasta ${catalog.maximo} filas por archivo.` }, 422);
@@ -612,7 +605,7 @@ async function saveOwnerExport(request, env, url) {
   const { results } = await env.DB.prepare(`
     WITH disponibles AS MATERIALIZED (
       SELECT codigo, coalesce(nullif(json_array_length(shalom_bultos), 0), 1) AS filas FROM pedidos_despacho
-      WHERE codigo IN (SELECT value FROM json_each(?)) AND estado = 'preparado' AND via_shalom = 'terrestre'
+      WHERE codigo IN (SELECT value FROM json_each(?)) AND estado = 'preparado'
     )
     UPDATE pedidos_despacho SET shalom_contacto_doc = ?, shalom_contacto_telefono = ?, shalom_grr = ?
     WHERE codigo IN (SELECT codigo FROM disponibles) AND (SELECT count(*) FROM disponibles) = ?

@@ -38,12 +38,6 @@ function splitAddress(address) {
   return { street, reference: reference.charAt(0).toUpperCase() + reference.slice(1) };
 }
 
-const viaLabel = via => via === 'aereo' ? 'Aéreo' : 'Terrestre';
-function describeVia(element, via) {
-  element.textContent = `Envío ${viaLabel(via).toLowerCase()}`;
-  element.dataset.via = via;
-}
-
 const directory = Object.entries(window.yiwuShalomAgencies || {}).flatMap(([department, branches]) =>
   branches.filter(([, , proName, detail = {}]) => proName && (detail.terrestre !== false || detail.aereo === true))
     .map(([name, address, proName, detail = {}]) => {
@@ -57,7 +51,7 @@ const directory = Object.entries(window.yiwuShalomAgencies || {}).flatMap(([depa
         place,
         ...splitAddress(address),
         map: detail.mapa,
-        via: detail.aereo === true ? 'aereo' : 'terrestre',
+        via: detail.terrestre === false ? 'aereo' : 'terrestre',
         title: ` ${title} `,
         location: ` ${location} `,
         titleWords: title.split(' '),
@@ -82,7 +76,6 @@ function selectAgency(agency) {
   document.getElementById('agencia-ubicacion').textContent = agency.place;
   document.getElementById('agencia-direccion').textContent = agency.street;
   showReference('agencia-referencia', agency.reference);
-  describeVia(document.getElementById('agencia-via'), agency.via);
   const mapLink = document.getElementById('agencia-mapa');
   if (agency.map) mapLink.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(agency.map)}`;
   mapLink.hidden = !agency.map;
@@ -154,7 +147,6 @@ function renderAgencies() {
     const label = document.createElement('strong');
     const location = document.createElement('span');
     const address = document.createElement('span');
-    const service = document.createElement('span');
     button.type = 'button';
     button.className = 'agency-option';
     label.textContent = agency.name;
@@ -162,9 +154,7 @@ function renderAgencies() {
     location.textContent = agency.place;
     address.className = 'agency-address';
     address.textContent = agency.street;
-    service.className = 'agency-service';
-    describeVia(service, agency.via);
-    button.append(label, location, address, service);
+    button.append(label, location, address);
     button.addEventListener('click', () => selectAgency(agency));
     item.append(button);
     return item;
@@ -253,7 +243,6 @@ function buildMessage(shipment, code) {
     '',
     '📍 *Agencia de destino*',
     `*Agencia:* ${shipment.agencia}`,
-    `*Modalidad:* ${viaLabel(shipment.via_shalom)}`,
     `*Departamento:* ${shipment.departamento}`,
     `*Dirección:* ${shipment.direccion}`,
     '',
@@ -305,7 +294,6 @@ form.addEventListener('submit', event => {
   summaryFields.agencia.textContent = selectedAgency.name;
   summaryFields.ubicacion.textContent = selectedAgency.place;
   summaryFields.direccion.textContent = selectedAgency.street;
-  describeVia(document.getElementById('resumen-via'), shipment.via_shalom);
   showReference('resumen-referencia', selectedAgency.reference);
   review.showModal();
   confirmButton.focus();

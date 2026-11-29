@@ -351,15 +351,15 @@ td small { display: block; margin-top: 0.11rem; color: var(--muted); font-size: 
   font-size: 0.72rem;
   font-weight: 730;
 }
-[data-despacho='aereo'] {
+[data-despacho='manual'] {
   --via-ink: #513572;
   --via-badge: #eee3fa;
   --via-row: #faf6fe;
   --via-active: #f0e7f8;
   --via-border: #b49acb;
 }
-tbody tr[data-despacho='aereo'] { background: var(--via-row); }
-tbody tr[data-despacho='aereo']:is(:hover, :focus-within, :has(.cell-select input:checked)) {
+tbody tr[data-despacho='manual'] { background: var(--via-row); }
+tbody tr[data-despacho='manual']:is(:hover, :focus-within, :has(.cell-select input:checked)) {
   background: var(--via-active);
 }
 .batch-manual-note { grid-column: 1 / -1; margin: 0; color: #47594d; font-size: 0.8rem; }
@@ -606,7 +606,7 @@ dialog::backdrop { background: #0c2219ae; backdrop-filter: blur(4px); }
   .mobile-card-label .icon { width: 1rem; height: 1rem; color: #296143; }
   td.recipient { padding-block: 0.3rem; border-block: 1px solid #edf1e9; }
   tbody tr[data-estado='enviado'] { border-inline-start: 3px solid #1aca67; }
-  tbody tr[data-despacho='aereo'] {
+  tbody tr[data-despacho='manual'] {
     border-color: var(--via-border);
     border-inline-start-width: 3px;
     background: var(--via-row);
