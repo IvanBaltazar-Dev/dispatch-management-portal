@@ -90,8 +90,24 @@ let shipmentPackages;
 
 const hasPackage = order => Boolean(order.shalom_mercaderia && order.shalom_cantidad);
 const isReady = order => hasPackage(order) && Boolean(order.shalom_destino) && !order.despachado_en;
-const isAerial = order => order.via_shalom === 'aereo';
-const isExportable = order => isReady(order) && !isAerial(order);
+const isExportable = order => isReady(order) && order.shalom_exportable === true;
+const handlingLabels = {
+  excel: 'Terrestre · Excel',
+  aereo: 'Aéreo · Registro manual',
+  manual: 'Terrestre · Fuera de plantilla',
+};
+
+function handlingOf(order) {
+  if (!order.shalom_destino) return '';
+  if (order.via_shalom === 'aereo') return 'aereo';
+  return order.shalom_exportable ? 'excel' : 'manual';
+}
+
+function setHandlingLabel(label, handling) {
+  label.hidden = !handling;
+  label.dataset.despacho = handling;
+  label.textContent = handlingLabels[handling] ?? '';
+}
 const canPrepare = order => !order.despachado_en && !hasPackage(order);
 const orderStage = order => order.despachado_en ? 'enviado' : hasPackage(order) ? 'preparado' : 'recibido';
 const hasFilter = () => Boolean(search.value.trim() || regionFilter.value || channelFilter.value || filterStage || filterDate.period);
@@ -163,7 +179,7 @@ function optionsFor(list, values) {
 
 async function loadCatalog() {
   if (catalog) return;
-  const response = await fetch('/panel/shalom-catalogo.json');
+  const response = await fetch('/panel/shalom-catalogo.json', { cache: 'no-cache' });
   if (!response.ok) throw new Error('No se pudo cargar el catálogo de Shalom Pro.');
   catalog = await response.json();
   optionsFor(byId('mercaderia'), catalog.mercaderias);
@@ -191,10 +207,15 @@ function updateSelection() {
   sendBatch.disabled = loading;
   sendBatch.querySelector('span').textContent = `Marcar enviados (${ready})`;
   const exportable = selection.filter(isExportable).length;
+  const manualCount = ready - exportable;
   exportButton.hidden = !exportable;
   exportButton.disabled = exporting || loading || !exportable;
   exportButton.querySelector('span').textContent = `Exportar Excel (${exportable})`;
-  byId('lote-aereo').hidden = !selection.some(order => isAerial(order) && isReady(order));
+  const manualNote = byId('lote-registro-manual');
+  manualNote.hidden = !manualCount;
+  manualNote.textContent = manualCount === 1
+    ? '1 pedido para registrar manualmente en Shalom.'
+    : `${manualCount} pedidos para registrar manualmente en Shalom.`;
 }
 
 function updateFilterControls() {
@@ -324,12 +345,12 @@ function renderOrder(order) {
   recipient.append(recipientDetails);
   cardField(recipient, 'recipient', 'person', 'Destinatario');
   const destination = textCell(row, order.agencia, order.shalom_ubicacion || order.departamento);
-  if (isAerial(order)) {
-    const via = document.createElement('span');
-    via.className = 'order-via';
-    via.textContent = 'Shalom aéreo';
-    destination.append(via);
-  }
+  const handling = handlingOf(order);
+  row.dataset.despacho = handling;
+  const handlingLabel = document.createElement('span');
+  handlingLabel.className = 'order-via';
+  setHandlingLabel(handlingLabel, handling);
+  destination.append(handlingLabel);
   cardField(destination, 'destination', 'pin', 'Agencia de destino');
   const bundles = packagesOf(order);
   const units = bundles.reduce((total, bundle) => total + bundle.cantidad, 0);
@@ -517,9 +538,14 @@ function editOrder(order) {
   byId('pedido-direccion').textContent = order.direccion;
   byId('pedido-destinatario').textContent = order.nombre;
   byId('pedido-documento').textContent = `${tipoDocumento(order.dni)} ${order.dni} · ${phoneLabel(order.celular)}`;
-  byId('destino-no-exportable').hidden = Boolean(order.shalom_destino);
-  byId('pedido-via-aerea').hidden = !isAerial(order);
-  byId('pedido-via-nota').hidden = !isAerial(order) || sent;
+  const handling = handlingOf(order);
+  setHandlingLabel(byId('pedido-modalidad'), handling);
+  byId('destino-por-revisar').hidden = Boolean(handling);
+  const manualNote = byId('pedido-registro-manual');
+  manualNote.hidden = sent || (handling !== 'aereo' && handling !== 'manual');
+  manualNote.textContent = handling === 'aereo'
+    ? 'Registra este pedido como aéreo en Shalom antes de confirmar el despacho.'
+    : 'Registra este pedido en Shalom. Su destino está fuera de la plantilla Excel.';
   const [first, ...others] = packagesOf(order);
   form.elements.mercaderia.value = first?.mercaderia || '';
   form.elements.cantidad.value = first?.cantidad ?? 1;

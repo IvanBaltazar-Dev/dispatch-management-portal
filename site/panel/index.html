@@ -131,13 +131,13 @@
               <span id="seleccion-lote" role="status"><strong id="cantidad-seleccionada"></strong> <span id="texto-seleccion"></span></span>
               <button id="limpiar-lote" class="button ghost" type="button"><i class="icon close-icon" aria-hidden="true"></i>Deseleccionar</button>
             </div>
-            <p id="lote-aereo" class="batch-aerial-note" role="status" hidden>Registra los envíos aéreos en Shalom. El Excel incluye los terrestres.</p>
             <div class="batch-controls">
               <button id="preparar-lote" class="button batch-prepare" type="button"><i class="icon box-icon" aria-hidden="true"></i><span>Preparar lote</span></button>
               <button id="exportar" class="button primary" type="button" aria-haspopup="dialog" aria-controls="revision-excel" hidden><i class="icon download-icon" aria-hidden="true"></i><span>Exportar Excel</span></button>
               <button id="enviar-lote" class="button batch-send" type="button"><i class="icon check-icon" aria-hidden="true"></i><span>Marcar enviados</span></button>
               <button id="eliminar-lote" class="button ghost delete-action" type="button" aria-haspopup="dialog" aria-controls="confirmar-eliminacion">Eliminar seleccionados</button>
             </div>
+            <p id="lote-registro-manual" class="batch-manual-note" role="status" hidden></p>
             <p id="error-seleccion" class="notice error" role="status" hidden></p>
           </div>
         </div>
@@ -163,11 +163,11 @@
               <dt><span class="order-detail-icon" aria-hidden="true"><i class="icon pin-icon"></i></span>Agencia elegida por el cliente</dt>
               <dd id="pedido-agencia"></dd>
               <dd id="pedido-direccion" class="detail-secondary"></dd>
+              <dd id="pedido-modalidad" class="order-via" hidden></dd>
             </div>
           </dl>
-          <p id="pedido-via-aerea" class="order-via" hidden>Shalom aéreo</p>
-          <p id="pedido-via-nota" class="notice" hidden>Registra este envío como aéreo en Shalom y luego confirma el despacho aquí.</p>
-          <p id="destino-no-exportable" class="notice warning" role="status" hidden>La agencia registrada no figura en la plantilla activa. Confirma el destino en Shalom Pro antes de exportar este pedido.</p>
+          <p id="pedido-registro-manual" class="notice" hidden></p>
+          <p id="destino-por-revisar" class="notice warning" role="status" hidden>Verifica la agencia registrada antes de confirmar el despacho.</p>
 
           <div class="package-grid">
             <section class="package-fields" aria-labelledby="titulo-medidas">

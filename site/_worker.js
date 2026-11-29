@@ -102,7 +102,7 @@ async function panelCatalog(env, pageUrl) {
   for (const [department, entries] of Object.entries(directory)) {
     const labels = new Map();
     for (const [name, , proName, detail = {}] of entries) {
-      const terrestrial = proLabels.has(proName) && servesVia(proName, detail, 'terrestre');
+      const terrestrial = servesVia(proName, detail, 'terrestre');
       const aerial = servesVia(proName, detail, 'aereo');
       if (!terrestrial && !aerial) continue;
       const place = [...new Set([detail.distrito, detail.provincia, department].filter(Boolean))].join(' · ');
@@ -111,9 +111,18 @@ async function panelCatalog(env, pageUrl) {
     branches.set(department, labels);
   }
 
+  function destinationFor(order) {
+    const branch = branches.get(order.departamento)?.get(normalizeAgency(order.agencia));
+    if (order.via_shalom === 'aereo' ? branch?.aerial : branch?.terrestrial) return branch;
+    return null;
+  }
+
+  const canExport = order => order.via_shalom === 'terrestre' && proLabels.has(destinationFor(order)?.proName);
+
   return {
     origenes,
     mercaderias,
+    canExport,
     maximo,
     departamentos: [...branches.keys()],
     agenciesMatching(query, department) {
@@ -123,12 +132,12 @@ async function panelCatalog(env, pageUrl) {
         [...labels.values()].filter(agency => terms.every(term => agency.search.includes(term))).map(agency => agency.name));
     },
     withDestination(order) {
-      const key = normalizeAgency(order.agencia);
-      const branch = branches.get(order.departamento)?.get(key);
+      const branch = destinationFor(order);
       const scheduledNotice = order.notificar_whatsapp && order.despachado_en && !order.whatsapp_preparado_en;
       return {
         ...order,
-        shalom_destino: (order.via_shalom === 'aereo' ? branch?.aerial : branch?.terrestrial) ? branch.proName : null,
+        shalom_destino: branch?.proName ?? null,
+        shalom_exportable: canExport(order),
         shalom_ubicacion: branch?.place ?? order.departamento,
         // RETURNING puede leer la fila antes de que el trigger cree el aviso.
         aviso_whatsapp: order.aviso_whatsapp ?? (scheduledNotice ? 'pendiente' : null),
@@ -585,17 +594,27 @@ async function saveOwnerExport(request, env, url) {
   if (!validOrderCodes(codes)) {
     return json({ error: 'La selección contiene pedidos inválidos o repetidos.' }, 422);
   }
-  // Si falta un pedido preparado, la consulta no modifica ninguno de los contactos.
+  const { results: selectedOrders } = await env.DB.prepare(`
+    SELECT codigo, agencia, departamento, via_shalom, shalom_bultos FROM pedidos_despacho
+    WHERE codigo IN (SELECT value FROM json_each(?)) AND estado = 'preparado'
+  `).bind(JSON.stringify(codes)).all();
+  const exportConflict = () => json({ error: 'El Excel admite pedidos terrestres preparados con un destino de la plantilla.' }, 409);
+  if (selectedOrders.length !== codes.length || !selectedOrders.every(catalog.canExport)) return exportConflict();
+  const rowCount = selectedOrders.reduce((count, order) => count + (JSON.parse(order.shalom_bultos)?.length || 1), 0);
+  if (rowCount > catalog.maximo) return json({ error: `El Excel admite hasta ${catalog.maximo} filas por archivo.` }, 422);
+
+  // La agencia y la modalidad se fijan al registrar el pedido. El lote solo actualiza pedidos que siguen preparados.
   const { results } = await env.DB.prepare(`
     WITH disponibles AS MATERIALIZED (
-      SELECT codigo FROM pedidos_despacho
+      SELECT codigo, coalesce(nullif(json_array_length(shalom_bultos), 0), 1) AS filas FROM pedidos_despacho
       WHERE codigo IN (SELECT value FROM json_each(?)) AND estado = 'preparado' AND via_shalom = 'terrestre'
     )
     UPDATE pedidos_despacho SET shalom_contacto_doc = ?, shalom_contacto_telefono = ?, shalom_grr = ?
     WHERE codigo IN (SELECT codigo FROM disponibles) AND (SELECT count(*) FROM disponibles) = ?
+      AND (SELECT sum(filas) FROM disponibles) <= ?
     RETURNING ${orderColumns}
-  `).bind(JSON.stringify(codes), dni, phone, grr || null, codes.length).all();
-  if (results.length !== codes.length) return json({ error: 'El Excel admite pedidos terrestres en estado Preparado. Actualiza el listado y revisa la selección.' }, 409);
+  `).bind(JSON.stringify(codes), dni, phone, grr || null, codes.length, catalog.maximo).all();
+  if (results.length !== codes.length) return exportConflict();
   const rows = new Map(results.map(order => [order.codigo, catalog.withDestination(order)]));
   return json({ pedidos: codes.map(code => rows.get(code)) });
 }

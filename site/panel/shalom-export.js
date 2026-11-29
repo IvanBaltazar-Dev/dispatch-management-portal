@@ -47,7 +47,7 @@ export async function exportShalom(pedidos, origen, catalogo) {
   }
   // Las primeras filas tienen acceso a todas las agencias del catálogo de Shalom.
   const batch = [...expanded, ...lines.filter(line => !needsExpandedList(line))];
-  const response = await fetch('/panel/shalom-base.xlsx');
+  const response = await fetch('/panel/shalom-base.xlsx', { cache: 'no-cache' });
   if (!response.ok) throw new Error('No se pudo abrir la plantilla de Shalom Pro.');
   const zip = await window.JSZip.loadAsync(await response.arrayBuffer());
   const xml = await Promise.all([worksheetName, stringTableName].map(name => zip.file(name).async('string')));
@@ -65,8 +65,11 @@ export async function exportShalom(pedidos, origen, catalogo) {
         !/^[1-9]\d{7,8}$/.test(order.shalom_contacto_telefono ?? '')) {
       throw new Error(`Completa los datos de contacto del pedido ${order.numero_pedido ?? order.codigo}.`);
     }
+    if (!order.shalom_exportable || order.via_shalom !== 'terrestre' || !catalogo.destinos.includes(order.shalom_destino)) {
+      throw new Error(`El pedido ${order.numero_pedido ?? order.codigo} requiere registro manual en Shalom.`);
+    }
     if (!Array.isArray(measures) || measures.length !== 4 || !measures.every(Number.isFinite) ||
-        !catalogo.mercaderias.includes(bundle.mercaderia) || !catalogo.destinos.includes(order.shalom_destino) ||
+        !catalogo.mercaderias.includes(bundle.mercaderia) ||
         !Number.isInteger(bundle.cantidad) || bundle.cantidad < 1) {
       throw new Error(`Completa la preparación del pedido ${order.numero_pedido ?? order.codigo}.`);
     }
