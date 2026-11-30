@@ -9,6 +9,24 @@ Portal para registrar solicitudes de envío y organizar el despacho de pedidos. 
 - Preparación por lotes, medidas de bultos y exportación Excel compatible con Shalom Pro.
 - Eliminación de pedidos individuales o seleccionados, con confirmación previa.
 
+## Destinos de Shalom Pro
+
+El archivo de referencia es `Formato-Pro-Masivo-2026_11_30_00.xlsx`. El desplegable **Destino** de ese archivo define las 503 agencias habilitadas para el Excel masivo. El formulario de despacho y el carrito de Jumpseller usan el mismo catálogo. El Excel de exportación precarga `JR. LUNA PIZARRO` como origen.
+
+Una sede fuera del Excel solo se habilita como **Registro manual** cuando el selector **Destino** de **Registro individual** de Shalom Pro permite elegirla desde un origen que use el equipo. Registra el origen verificado antes de añadirla. El 30 de noviembre de 2026 se revisaron `JR. LUNA PIZARRO`, `AV. HUAROCHIRÍ` y `JR. RAYMONDI` (Jr. Antonio Raimondi). Los tres selectores en conjunto cubrieron 502 sedes, todas en el Excel. `SJL-AV.PROCERES` sigue habilitada para masivo porque figura en el Excel.
+
+Sedes descartadas como destino el 30 de noviembre de 2026. Quedan fuera de ambos formularios porque están ausentes del Excel y de los tres selectores de destino revisados.
+
+| Sede descartada | Dato para evitar confusiones |
+| --- | --- |
+| El Ingenio | Nazca, Ica. |
+| Av. Raúl Mata La Cruz – Dos Grifos | Piura. |
+| La Cruz | Tumbes. |
+| Av. Túpac Amaru, cuadra 57 | Las sedes de los km 19 y 23.5 figuran en el Excel y siguen habilitadas. |
+| Av. Huarochirí Envíos | Figura como origen en Shalom Pro. La sede habilitada como destino es **Av. Huarochirí** en Santa Anita. |
+
+`JR. LUNA PIZARRO` queda habilitada como origen de exportación. Para reincorporar una sede descartada, verifica su nombre y ubicación en el Excel vigente o confírmala como destino en Registro individual desde un origen operativo.
+
 ## Publicación en Cloudflare Pages
 
 | Ajuste | Valor |
