@@ -13,7 +13,7 @@ Portal para registrar solicitudes de envío y organizar el despacho de pedidos. 
 
 El archivo de referencia es `Formato-Pro-Masivo-2026_11_30_00.xlsx`. El desplegable **Destino** de ese archivo define las 503 agencias habilitadas para el Excel masivo. El formulario de despacho y el carrito de Jumpseller usan el mismo catálogo. El Excel de exportación precarga `JR. LUNA PIZARRO` como origen.
 
-Las solicitudes nuevas de Shalom se registran únicamente para destinos del **formato masivo**. Si un pedido requiere elegir el servicio aéreo, el equipo selecciona la variante `- AEREO` de la sede en **Registro individual** de Shalom Pro.
+Las solicitudes nuevas de Shalom se registran únicamente para destinos del **formato masivo**. Cuando la agencia ofrece ambas modalidades desde `JR. LUNA PIZARRO`, el cliente elige **Aéreo** o **Terrestre**. El panel identifica los pedidos aéreos y los excluye del Excel. Para emitir la etiqueta, el equipo selecciona la variante `- AEREO` de la sede en **Registro individual** de Shalom Pro.
 
 El 30 de noviembre de 2026 se revisaron `JR. LUNA PIZARRO`, `AV. HUAROCHIRÍ` y `JR. RAYMONDI` (Jr. Antonio Raimondi). Los tres selectores de registro individual cubrieron 502 sedes, todas en el formato masivo. `SJL-AV.PROCERES` figura en el formato masivo y superó la validación en Shalom Pro desde Jr. Luna Pizarro con un pedido ficticio.
 

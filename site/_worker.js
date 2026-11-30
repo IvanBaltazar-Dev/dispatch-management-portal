@@ -89,14 +89,15 @@ async function shipmentCatalog(env, pageUrl) {
 }
 
 function servesVia(proName, detail, via, excelDestinations) {
-  return excelDestinations.has(proName) && (via !== 'aereo' || detail.aereo === true);
+  return excelDestinations.has(proName) && (via === 'aereo' ? detail.aereo === true : detail.terrestre !== false);
 }
 
-async function catalogContainsOrder(env, pageUrl, order) {
+async function registrationBranch(env, pageUrl, order) {
   const { directory, excelDestinations } = await shipmentCatalog(env, pageUrl);
-  if (!Object.hasOwn(directory, order.departamento)) return false;
-  return directory[order.departamento].some(([name, address, proName, detail = {}]) =>
-    servesVia(proName, detail, order.via_shalom, excelDestinations) && cleanText(name) === order.agencia && cleanText(address) === order.direccion
+  if (!Object.hasOwn(directory, order.departamento)) return null;
+  return directory[order.departamento].find(([name, address, proName, detail = {}]) =>
+    excelDestinations.has(proName) && (detail.terrestre !== false || detail.aereo === true) &&
+    cleanText(name) === order.agencia && cleanText(address) === order.direccion
   );
 }
 
@@ -114,11 +115,12 @@ async function panelCatalog(env, pageUrl) {
   }
 
   const destinationFor = order => branches.get(order.departamento)?.get(normalizeAgency(order.agencia));
+  const canExport = order => order.via_shalom === 'terrestre' && Boolean(destinationFor(order));
 
   return {
     origenes,
     mercaderias,
-    canExport: order => Boolean(destinationFor(order)),
+    canExport,
     maximo,
     departamentos: [...branches.keys()],
     agenciesMatching(query, department) {
@@ -133,7 +135,7 @@ async function panelCatalog(env, pageUrl) {
       return {
         ...order,
         shalom_destino: branch?.proName ?? null,
-        shalom_exportable: Boolean(branch),
+        shalom_exportable: canExport(order),
         shalom_ubicacion: branch?.place ?? order.departamento,
         // RETURNING puede leer la fila antes de que el trigger cree el aviso.
         aviso_whatsapp: order.aviso_whatsapp ?? (scheduledNotice ? 'pendiente' : null),
@@ -590,10 +592,13 @@ async function saveOwnerExport(request, env, url) {
     return json({ error: 'La selección contiene pedidos inválidos o repetidos.' }, 422);
   }
   const { results: selectedOrders } = await env.DB.prepare(`
-    SELECT codigo, agencia, departamento, shalom_bultos FROM pedidos_despacho
+    SELECT codigo, agencia, departamento, via_shalom, shalom_bultos FROM pedidos_despacho
     WHERE codigo IN (SELECT value FROM json_each(?)) AND estado = 'preparado'
   `).bind(JSON.stringify(codes)).all();
-  const exportConflict = () => json({ error: 'El Excel admite pedidos preparados cuyo destino coincide con la plantilla de Shalom Pro.' }, 409);
+  if (selectedOrders.some(order => order.via_shalom === 'aereo')) {
+    return json({ error: 'Los pedidos aéreos se registran individualmente en Shalom Pro y quedan fuera del Excel.' }, 409);
+  }
+  const exportConflict = () => json({ error: 'El Excel admite pedidos terrestres preparados cuyo destino figura en la plantilla de Shalom Pro.' }, 409);
   if (selectedOrders.length !== codes.length || !selectedOrders.every(catalog.canExport)) return exportConflict();
   const rowCount = selectedOrders.reduce((count, order) => count + (JSON.parse(order.shalom_bultos)?.length || 1), 0);
   if (rowCount > catalog.maximo) return json({ error: `El Excel admite hasta ${catalog.maximo} filas por archivo.` }, 422);
@@ -602,7 +607,7 @@ async function saveOwnerExport(request, env, url) {
   const { results } = await env.DB.prepare(`
     WITH disponibles AS MATERIALIZED (
       SELECT codigo, coalesce(nullif(json_array_length(shalom_bultos), 0), 1) AS filas FROM pedidos_despacho
-      WHERE codigo IN (SELECT value FROM json_each(?)) AND estado = 'preparado'
+      WHERE codigo IN (SELECT value FROM json_each(?)) AND estado = 'preparado' AND via_shalom = 'terrestre'
     )
     UPDATE pedidos_despacho SET shalom_contacto_doc = ?, shalom_contacto_telefono = ?, shalom_grr = ?
     WHERE codigo IN (SELECT codigo FROM disponibles) AND (SELECT count(*) FROM disponibles) = ?
@@ -685,7 +690,7 @@ export default {
       nombre: cleanText(body.nombre),
       dni: body.dni,
       celular: body.celular,
-      via_shalom: body.via_shalom === undefined ? 'terrestre' : body.via_shalom,
+      via_shalom: body.via_shalom,
       notificar_whatsapp: body.notificar_whatsapp === undefined ? false : body.notificar_whatsapp,
     };
     if (typeof order.dni !== 'string' || !/^(?:[0-9]{8,9}|[0-9]{11})$/.test(order.dni)) {
@@ -695,7 +700,7 @@ export default {
         !order.agencia || !order.departamento || !order.direccion ||
         order.nombre.length > 120 || !fullName.test(order.nombre) ||
         typeof order.celular !== 'string' || !/^9\d{8}$/.test(order.celular) ||
-        !['terrestre', 'aereo'].includes(order.via_shalom) || typeof order.notificar_whatsapp !== 'boolean') {
+        ![undefined, 'terrestre', 'aereo'].includes(order.via_shalom) || typeof order.notificar_whatsapp !== 'boolean') {
       return json({ error: 'Datos inválidos' }, 422);
     }
 
@@ -706,9 +711,20 @@ export default {
         return json({ error: 'Hay muchos intentos de registro. Espera un minuto y vuelve a intentar.' }, 429,
           { 'Retry-After': String(registrationSeconds) });
       }
-      if (!await catalogContainsOrder(env, url, order)) return json({ error: 'La agencia elegida no está disponible para este despacho.' }, 422);
+      const branch = await registrationBranch(env, url, order);
+      if (!branch) return json({ error: 'La agencia elegida no está disponible para este despacho.' }, 422);
+      const detail = branch[3] ?? {};
+      const hasAir = detail.aereo === true;
+      const hasGround = detail.terrestre !== false;
+      if (order.via_shalom === undefined && hasAir && hasGround) {
+        return json({ error: 'Elige Aéreo o Terrestre para esta agencia.' }, 422);
+      }
+      const via_shalom = order.via_shalom ?? (hasGround ? 'terrestre' : 'aereo');
+      if (via_shalom === 'aereo' ? !hasAir : !hasGround) {
+        return json({ error: 'La agencia elegida no ofrece esa modalidad.' }, 422);
+      }
 
-      const codigo = await saveOrder(env.DB, { ...order, solicitud: order.solicitud.toLowerCase() });
+      const codigo = await saveOrder(env.DB, { ...order, solicitud: order.solicitud.toLowerCase(), via_shalom });
       if (codigo === null) return json({ error: 'La solicitud ya se usó con otros datos' }, 409);
       if (typeof codigo !== 'string' || !orderCode.test(codigo)) return json({ error: 'Registro no confirmado' }, 502);
 

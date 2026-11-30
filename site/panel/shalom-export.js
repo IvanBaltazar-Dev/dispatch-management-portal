@@ -34,6 +34,9 @@ function writeNumber(sheet, cell, value, replaceFormula = false) {
 }
 
 export async function exportShalom(pedidos, origen, catalogo) {
+  if (pedidos.some(order => order.via_shalom === 'aereo')) {
+    throw new Error('Los pedidos aéreos se registran individualmente en Shalom Pro.');
+  }
   const lines = pedidos.flatMap(order => packagesOf(order).map(bundle => ({ order, bundle })));
   if (!lines.length || !catalogo.origenes.includes(origen)) {
     throw new Error('Revisa el origen y los pedidos seleccionados.');

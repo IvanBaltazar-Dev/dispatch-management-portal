@@ -90,7 +90,8 @@ let shipmentPackages;
 
 const hasPackage = order => Boolean(order.shalom_mercaderia && order.shalom_cantidad);
 const isReady = order => hasPackage(order) && !order.despachado_en;
-const isExportable = order => isReady(order) && order.shalom_exportable === true;
+const isAerial = order => order.via_shalom === 'aereo';
+const isExportable = order => !isAerial(order) && isReady(order) && order.shalom_exportable === true;
 const canPrepare = order => !order.despachado_en && !hasPackage(order);
 const orderStage = order => order.despachado_en ? 'enviado' : hasPackage(order) ? 'preparado' : 'recibido';
 const hasFilter = () => Boolean(search.value.trim() || regionFilter.value || channelFilter.value || filterStage || filterDate.period);
@@ -190,15 +191,19 @@ function updateSelection() {
   sendBatch.disabled = loading;
   sendBatch.querySelector('span').textContent = `Marcar enviados (${ready})`;
   const exportable = selection.filter(isExportable).length;
-  const excluded = ready - exportable;
+  const aerial = selection.filter(order => isReady(order) && isAerial(order)).length;
+  const outsideTemplate = ready - exportable - aerial;
   exportButton.hidden = !exportable;
   exportButton.disabled = exporting || loading || !exportable;
   exportButton.querySelector('span').textContent = `Exportar Excel (${exportable})`;
-  const destinationNote = byId('lote-destino-fuera-formato');
-  destinationNote.hidden = excluded === 0;
-  destinationNote.textContent = excluded === 1
+  const note = byId('lote-excluido-excel');
+  const messages = [];
+  if (aerial) messages.push(aerial === 1 ? '1 pedido aéreo queda fuera del Excel.' : `${aerial} pedidos aéreos quedan fuera del Excel.`);
+  if (outsideTemplate) messages.push(outsideTemplate === 1
     ? '1 pedido tiene un destino fuera del formato masivo.'
-    : `${excluded} pedidos tienen destinos fuera del formato masivo.`;
+    : `${outsideTemplate} pedidos tienen destinos fuera del formato masivo.`);
+  note.hidden = !messages.length;
+  note.textContent = messages.join(' ');
 }
 
 function updateFilterControls() {
@@ -293,6 +298,7 @@ function renderOrder(order) {
   const row = document.createElement('tr');
   row.id = order.codigo;
   row.dataset.estado = orderStage(order);
+  if (isAerial(order)) row.dataset.via = 'aereo';
   row.setAttribute('role', 'row');
   const checkbox = document.createElement('input');
   checkbox.type = 'checkbox';
@@ -329,6 +335,12 @@ function renderOrder(order) {
   cardField(recipient, 'recipient', 'person', 'Destinatario');
   const destination = textCell(row, order.agencia, order.shalom_ubicacion || order.departamento);
   cardField(destination, 'destination', 'pin', 'Agencia de destino');
+  if (isAerial(order)) {
+    const badge = document.createElement('span');
+    badge.className = 'order-modality';
+    badge.textContent = 'Aéreo';
+    destination.append(badge);
+  }
   const bundles = packagesOf(order);
   const units = bundles.reduce((total, bundle) => total + bundle.cantidad, 0);
   const size = bundles.length > 1 ? `${bundles.length} tamaños` : order.shalom_mercaderia || 'Sin preparar';
@@ -516,7 +528,10 @@ function editOrder(order) {
   byId('pedido-direccion').textContent = order.direccion;
   byId('pedido-destinatario').textContent = order.nombre;
   byId('pedido-documento').textContent = `${tipoDocumento(order.dni)} ${order.dni} · ${phoneLabel(order.celular)}`;
-  byId('pedido-destino-fuera-formato').hidden = sent || order.shalom_exportable;
+  const aerial = isAerial(order);
+  byId('pedido-modalidad').hidden = !aerial;
+  byId('pedido-registro-aereo').hidden = sent || !aerial;
+  byId('pedido-destino-fuera-formato').hidden = sent || aerial || order.shalom_exportable;
   const [first, ...others] = packagesOf(order);
   form.elements.mercaderia.value = first?.mercaderia || '';
   form.elements.cantidad.value = first?.cantidad ?? 1;

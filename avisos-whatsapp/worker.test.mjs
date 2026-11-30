@@ -86,7 +86,7 @@ async function prepare(env, codigo) {
   await request(env, '/api/panel/pedidos', 'PATCH', { codigo, mercaderia: 'CAJA', cantidad: 1 });
 }
 
-test('exige un destino del formato masivo incluso para pedidos con modalidad aérea', async t => {
+test('valida las agencias aéreas y respeta la modalidad del pedido pagado de Jumpseller', async t => {
   const { env, database } = testEnv(t, '', documentMigration);
   const agency = 'Iquitos Av Tupac Amaru';
   const department = 'Loreto';
@@ -132,15 +132,19 @@ test('exige un destino del formato masivo incluso para pedidos con modalidad aé
   assert.equal(database.prepare('SELECT count(*) AS total FROM pedidos_despacho').get().total, 0);
 
   destinos.push(proName);
+  const missingMode = await request(env, '/api/pedidos', 'POST', orderData(details), 422);
+  assert.match(missingMode.error, /Elige Aéreo o Terrestre/);
   const registered = await createOrder(env, { ...details, via_shalom: 'aereo' });
   assert.equal((await sendPaid()).status, 200);
-  assert.equal((await sendPaid()).status, 200);
-  assert.equal(database.prepare('SELECT count(*) AS total FROM pedidos_despacho').get().total, 2);
+  const withoutModality = order.additional_fields.filter(field => field.label !== 'Modalidad Shalom');
+  assert.equal((await sendPaid({ ...order, additional_fields: withoutModality })).status, 200);
+  assert.equal((await sendPaid({ ...order, id: 2106, additional_fields: withoutModality })).status, 200);
+  assert.equal(database.prepare('SELECT count(*) AS total FROM pedidos_despacho').get().total, 3);
 
   const { pedidos } = await request(env, '/api/panel/pedidos?estado=recibido', 'GET');
   assert.deepEqual(pedidos.map(({ numero_pedido, canal, via_shalom, shalom_destino }) =>
     [numero_pedido, canal, via_shalom, shalom_destino]),
-    [['#2104', 'tiktok', 'aereo', proName], [registered, 'formulario', 'aereo', proName]]);
+    [['#2106', 'tiktok', 'terrestre', proName], ['#2104', 'tiktok', 'aereo', proName], [registered, 'formulario', 'aereo', proName]]);
   for (const { codigo } of pedidos) await prepare(env, codigo);
   const result = await request(env, '/api/panel/lote', 'PATCH', {
     accion: 'enviar', pedidos: pedidos.map(({ codigo }) => ({ codigo })),
@@ -148,7 +152,7 @@ test('exige un destino del formato masivo incluso para pedidos con modalidad aé
   assert.equal(result.pedidos.filter(order => order.via_shalom === 'aereo' && order.despachado_en).length, 2);
 });
 
-test('exporta destinos de la plantilla activa sin depender de la modalidad histórica', async t => {
+test('respeta la modalidad elegida en agencias con ambas opciones y excluye los pedidos aéreos del Excel', async t => {
   const { env, database } = testEnv(t);
   const read = file => readFileSync(new URL('../site/' + file, import.meta.url), 'utf8');
   const source = read('yiwu-agencias-shalom.js');
@@ -158,7 +162,7 @@ test('exporta destinos de la plantilla activa sin depender de la modalidad hist�
   assert.equal(catalog.maximo, 50);
   env.ASSETS = { fetch: url => new Response(new URL(url).pathname.endsWith('.js') ? source : JSON.stringify(catalog)) };
 
-  async function register(departamento, agencyName, via_shalom = 'terrestre') {
+  async function register(departamento, agencyName, via_shalom) {
     const [agencia, direccion] = directory[departamento].find(([, , label]) => label === agencyName);
     const codigo = await createOrder(env, { agencia, departamento, direccion, via_shalom });
     const { pedido } = await request(env, '/api/panel/pedidos', 'PATCH',
@@ -170,6 +174,7 @@ test('exporta destinos de la plantilla activa sin depender de la modalidad hist�
     new Set(catalog.destinos));
   const excel = await register('Lima', 'SJL-AV.PROCERES');
   const aerial = await register('Loreto', 'IQUITOS  AV TUPAC AMARU', 'aereo');
+  const groundAtSameAgency = await register('Loreto', 'IQUITOS  AV TUPAC AMARU', 'terrestre');
   const tarapoto = [];
   for (const name of catalog.destinos.filter(name => name.startsWith('TARAPOTO '))) {
     tarapoto.push(await register('San Martín', name, 'aereo'));
@@ -186,16 +191,35 @@ test('exporta destinos de la plantilla activa sin depender de la modalidad hist�
     VALUES (?, ?, ?, ?, 'Cliente Prueba', '00000001', '900000000', 'DOS GRIFOS', 'PAQUETE XXS', 1) RETURNING codigo
   `).get(randomUUID(), retired.agencia, retired.departamento, retired.direccion);
   assert.equal(excel.shalom_exportable, true);
+  assert.equal(excel.via_shalom, 'terrestre');
   assert.equal(huayruropata.shalom_exportable, true);
-  assert.equal(aerial.shalom_exportable, true);
-  assert.ok(tarapoto.every(order => order.shalom_exportable));
+  assert.equal(aerial.via_shalom, 'aereo');
+  assert.equal(aerial.shalom_exportable, false);
+  assert.equal(groundAtSameAgency.via_shalom, 'terrestre');
+  assert.equal(groundAtSameAgency.shalom_exportable, true);
+  assert.ok(tarapoto.every(order => order.via_shalom === 'aereo' && !order.shalom_exportable));
+
+  const previous = orderData({ agencia: aerial.agencia, departamento: aerial.departamento, direccion: aerial.direccion });
+  const { codigo: previousCode } = database.prepare(`
+    INSERT INTO pedidos_despacho (solicitud, agencia, departamento, direccion, nombre, dni, celular, busqueda, shalom_mercaderia, shalom_cantidad)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 'PEDIDO ANTERIOR', 'PAQUETE XXS', 1) RETURNING codigo
+  `).get(previous.solicitud, previous.agencia, previous.departamento, previous.direccion, previous.nombre, previous.dni, previous.celular);
+  const retry = await request(env, '/api/pedidos', 'POST', { ...previous, via_shalom: 'terrestre' });
+  assert.equal(retry.codigo, previousCode);
+  await request(env, '/api/pedidos', 'POST', { ...previous, via_shalom: 'aereo' }, 409);
+  await request(env, '/api/pedidos', 'POST', { ...previous, via_shalom: 'terrestre', nombre: 'Otro Cliente' }, 409);
+  assert.equal(database.prepare('SELECT via_shalom FROM pedidos_despacho WHERE solicitud = ?').get(previous.solicitud).via_shalom, 'terrestre');
 
   const exportBatch = (pedidos, expected = 200) => request(env, '/api/panel/exportacion', 'PATCH',
     { pedidos, origen: 'JR. LUNA PIZARRO', documento: '00000001', telefono: '900000000' }, expected);
   await exportBatch([excel.codigo, retiredCode], 409);
+  await exportBatch([aerial.codigo], 409);
+  assert.match((await exportBatch([excel.codigo, aerial.codigo], 409)).error, /pedidos aéreos/);
   assert.equal(database.prepare('SELECT count(*) AS total FROM pedidos_despacho WHERE shalom_contacto_doc IS NOT NULL').get().total, 0);
-  const eligible = [excel, aerial, ...tarapoto].map(({ codigo }) => codigo);
-  assert.deepEqual((await exportBatch(eligible)).pedidos.map(({ codigo }) => codigo), eligible);
+  const eligible = [excel.codigo, previousCode, groundAtSameAgency.codigo, huayruropata.codigo];
+  const exported = (await exportBatch(eligible)).pedidos;
+  assert.deepEqual(exported.map(({ codigo }) => codigo), eligible);
+  assert.ok(exported.every(order => order.via_shalom === 'terrestre' && order.shalom_exportable));
   const updated = await request(env, '/api/panel/lote', 'PATCH', {
     accion: 'enviar', pedidos: [{ codigo: retiredCode }, { codigo: aerial.codigo }],
   });

@@ -137,7 +137,7 @@
               <button id="enviar-lote" class="button batch-send" type="button"><i class="icon check-icon" aria-hidden="true"></i><span>Marcar enviados</span></button>
               <button id="eliminar-lote" class="button ghost delete-action" type="button" aria-haspopup="dialog" aria-controls="confirmar-eliminacion">Eliminar seleccionados</button>
             </div>
-            <p id="lote-destino-fuera-formato" class="batch-destination-note" role="status" hidden></p>
+            <p id="lote-excluido-excel" class="batch-destination-note" role="status" hidden></p>
             <p id="error-seleccion" class="notice error" role="status" hidden></p>
           </div>
         </div>
@@ -163,8 +163,10 @@
               <dt><span class="order-detail-icon" aria-hidden="true"><i class="icon pin-icon"></i></span>Agencia elegida por el cliente</dt>
               <dd id="pedido-agencia"></dd>
               <dd id="pedido-direccion" class="detail-secondary"></dd>
+              <dd id="pedido-modalidad" class="order-modality" hidden>Aéreo</dd>
             </div>
           </dl>
+          <p id="pedido-registro-aereo" class="notice notice-aerial" hidden>Registra el envío individualmente en Shalom Pro. Elige la variante «- AEREO» de la agencia para emitir la etiqueta.</p>
           <p id="pedido-destino-fuera-formato" class="notice" hidden>La agencia de este pedido quedó fuera del formato masivo. Verifica el destino antes de despachar.</p>
 
           <div class="package-grid">

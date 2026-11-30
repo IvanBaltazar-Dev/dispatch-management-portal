@@ -7,6 +7,7 @@ const results = document.getElementById('resultados');
 const scrollHint = document.getElementById('ayuda-desplazamiento');
 const finder = document.getElementById('buscador');
 const selection = document.getElementById('agencia-elegida');
+const modeLabels = { terrestre: 'Terrestre', aereo: 'Aéreo' };
 const nameInput = document.getElementById('nombre');
 const dniInput = document.getElementById('dni');
 const phoneInput = document.getElementById('celular');
@@ -18,7 +19,7 @@ const editButton = document.getElementById('editar');
 const whatsappLink = document.getElementById('abrir-whatsapp');
 const orderStatus = document.getElementById('estado-pedido');
 const summaryDocumentType = document.getElementById('resumen-tipo-documento');
-const summaryFields = Object.fromEntries(['agencia', 'ubicacion', 'direccion', 'nombre', 'dni', 'celular']
+const summaryFields = Object.fromEntries(['agencia', 'ubicacion', 'direccion', 'modalidad', 'nombre', 'dni', 'celular']
   .map(field => [field, document.getElementById(`resumen-${field}`)]));
 
 const normalize = text => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -51,7 +52,8 @@ const directory = Object.entries(window.yiwuShalomAgencies || {}).flatMap(([depa
         place,
         ...splitAddress(address),
         map: detail.mapa,
-        via: detail.terrestre === false ? 'aereo' : 'terrestre',
+        hasAir: detail.aereo === true,
+        hasGround: detail.terrestre !== false,
         title: ` ${title} `,
         location: ` ${location} `,
         titleWords: title.split(' '),
@@ -70,11 +72,14 @@ function showReference(id, value) {
   field.lastElementChild.textContent = value;
 }
 
-function selectAgency(agency) {
-  selectedAgency = agency;
+function selectAgency(agency, via) {
+  selectedAgency = { ...agency, via };
   document.getElementById('agencia-nombre').textContent = agency.name;
   document.getElementById('agencia-ubicacion').textContent = agency.place;
   document.getElementById('agencia-direccion').textContent = agency.street;
+  const mode = document.getElementById('agencia-modalidad');
+  mode.dataset.via = via;
+  mode.textContent = modeLabels[via];
   showReference('agencia-referencia', agency.reference);
   const mapLink = document.getElementById('agencia-mapa');
   if (agency.map) mapLink.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(agency.map)}`;
@@ -141,12 +146,16 @@ function renderAgencies() {
   const query = terms.join(' ');
   const { matches, similar } = findAgencies(terms, query);
 
-  const items = matches.map(agency => {
+  const options = matches.flatMap(agency => Object.keys(modeLabels)
+    .filter(via => via === 'aereo' ? agency.hasAir : agency.hasGround)
+    .map(via => ({ agency, via })));
+  const items = options.map(({ agency, via }) => {
     const item = document.createElement('li');
     const button = document.createElement('button');
     const label = document.createElement('strong');
     const location = document.createElement('span');
     const address = document.createElement('span');
+    const mode = document.createElement('span');
     button.type = 'button';
     button.className = 'agency-option';
     label.textContent = agency.name;
@@ -154,8 +163,11 @@ function renderAgencies() {
     location.textContent = agency.place;
     address.className = 'agency-address';
     address.textContent = agency.street;
-    button.append(label, location, address);
-    button.addEventListener('click', () => selectAgency(agency));
+    mode.className = 'agency-mode';
+    mode.dataset.via = via;
+    mode.textContent = modeLabels[via];
+    button.append(label, mode, location, address);
+    button.addEventListener('click', () => selectAgency(agency, via));
     item.append(button);
     return item;
   });
@@ -171,9 +183,9 @@ function renderAgencies() {
   } else if (!items.length) {
     searchStatus.textContent = 'No encontramos una agencia disponible. Prueba con otro lugar o consulta a tu asesor.';
   } else if (similar) {
-    searchStatus.textContent = matches.length === 1 ? '1 coincidencia similar' : `${matches.length} coincidencias similares`;
+    searchStatus.textContent = options.length === 1 ? '1 opción similar' : `${options.length} opciones similares`;
   } else {
-    searchStatus.textContent = matches.length === 1 ? '1 agencia encontrada' : `${matches.length} agencias encontradas`;
+    searchStatus.textContent = options.length === 1 ? '1 opción de envío' : `${options.length} opciones de envío`;
   }
 }
 
@@ -245,6 +257,7 @@ function buildMessage(shipment, code) {
     `*Agencia:* ${shipment.agencia}`,
     `*Departamento:* ${shipment.departamento}`,
     `*Dirección:* ${shipment.direccion}`,
+    `*Modalidad:* ${modeLabels[shipment.via_shalom]}`,
     '',
     '👤 *Datos de recojo*',
     `*Recoge:* ${shipment.nombre}`,
@@ -294,6 +307,7 @@ form.addEventListener('submit', event => {
   summaryFields.agencia.textContent = selectedAgency.name;
   summaryFields.ubicacion.textContent = selectedAgency.place;
   summaryFields.direccion.textContent = selectedAgency.street;
+  summaryFields.modalidad.textContent = modeLabels[shipment.via_shalom];
   showReference('resumen-referencia', selectedAgency.reference);
   review.showModal();
   confirmButton.focus();
