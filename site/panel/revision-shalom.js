@@ -4,7 +4,7 @@ const byId = id => document.getElementById(id);
 const normalize = text => text.toUpperCase().normalize('NFD').replace(/\p{M}/gu, '')
   .replace(/[^A-Z0-9]+/g, ' ').trim();
 const normalizeOrigin = name => normalize(name).replace(/\b(?:ANTONIO )?RA[IY]MONDI\b/g, 'RAYMONDI');
-const originKey = 'yiwu-shalom-origen-habitual';
+const defaultOrigin = 'JR. LUNA PIZARRO';
 const phoneKey = 'yiwu-shalom-telefono-contacto';
 
 function nationalPhone(value) {
@@ -84,7 +84,6 @@ export function createShalomReview(download) {
     setBusy(true);
     try {
       await download({ origen: agency, telefono: number, documento: document, grr: guide, pedidos: codes });
-      try { localStorage.setItem(originKey, agency); } catch { /* Origen seleccionado para este lote. */ }
       dialog.close();
     } catch (error) {
       if (dialog.open) showError(error.message || 'Vuelve a intentar la descarga.');
@@ -99,10 +98,9 @@ export function createShalomReview(download) {
       agencies = origins;
       picker.setOptions(agencies);
       form.reset();
+      origin.value = agencies.includes(defaultOrigin) ? defaultOrigin : '';
       for (const field of [origin, phone, dni, grr]) field.setCustomValidity('');
       try {
-        const preferredOrigin = localStorage.getItem(originKey);
-        if (agencies.includes(preferredOrigin)) origin.value = preferredOrigin;
         const preferredPhone = localStorage.getItem(phoneKey) ?? '';
         if (nationalPhone(preferredPhone)) phone.value = preferredPhone;
       } catch { /* Se conservan los valores del formulario. */ }
