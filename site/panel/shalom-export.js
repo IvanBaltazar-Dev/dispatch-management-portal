@@ -66,7 +66,7 @@ export async function exportShalom(pedidos, origen, catalogo) {
       throw new Error(`Completa los datos de contacto del pedido ${order.numero_pedido ?? order.codigo}.`);
     }
     if (!order.shalom_exportable || !catalogo.destinos.includes(order.shalom_destino)) {
-      throw new Error(`El pedido ${order.numero_pedido ?? order.codigo} requiere registro manual en Shalom.`);
+      throw new Error(`El destino del pedido ${order.numero_pedido ?? order.codigo} quedó fuera del formato masivo.`);
     }
     if (!Array.isArray(measures) || measures.length !== 4 || !measures.every(Number.isFinite) ||
         !catalogo.mercaderias.includes(bundle.mercaderia) ||

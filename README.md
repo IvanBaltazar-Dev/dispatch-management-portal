@@ -13,7 +13,9 @@ Portal para registrar solicitudes de envío y organizar el despacho de pedidos. 
 
 El archivo de referencia es `Formato-Pro-Masivo-2026_11_30_00.xlsx`. El desplegable **Destino** de ese archivo define las 503 agencias habilitadas para el Excel masivo. El formulario de despacho y el carrito de Jumpseller usan el mismo catálogo. El Excel de exportación precarga `JR. LUNA PIZARRO` como origen.
 
-Una sede fuera del Excel solo se habilita como **Registro manual** cuando el selector **Destino** de **Registro individual** de Shalom Pro permite elegirla desde un origen que use el equipo. Registra el origen verificado antes de añadirla. El 30 de noviembre de 2026 se revisaron `JR. LUNA PIZARRO`, `AV. HUAROCHIRÍ` y `JR. RAYMONDI` (Jr. Antonio Raimondi). Los tres selectores en conjunto cubrieron 502 sedes, todas en el Excel. `SJL-AV.PROCERES` sigue habilitada para masivo porque figura en el Excel.
+Las solicitudes nuevas de Shalom se registran únicamente para destinos del **formato masivo**. Si un pedido requiere elegir el servicio aéreo, el equipo selecciona la variante `- AEREO` de la sede en **Registro individual** de Shalom Pro.
+
+El 30 de noviembre de 2026 se revisaron `JR. LUNA PIZARRO`, `AV. HUAROCHIRÍ` y `JR. RAYMONDI` (Jr. Antonio Raimondi). Los tres selectores de registro individual cubrieron 502 sedes, todas en el formato masivo. `SJL-AV.PROCERES` figura en el formato masivo y superó la validación en Shalom Pro desde Jr. Luna Pizarro con un pedido ficticio.
 
 Sedes descartadas como destino el 30 de noviembre de 2026. Quedan fuera de ambos formularios porque están ausentes del Excel y de los tres selectores de destino revisados.
 
@@ -25,7 +27,7 @@ Sedes descartadas como destino el 30 de noviembre de 2026. Quedan fuera de ambos
 | Av. Túpac Amaru, cuadra 57 | Las sedes de los km 19 y 23.5 figuran en el Excel y siguen habilitadas. |
 | Av. Huarochirí Envíos | Figura como origen en Shalom Pro. La sede habilitada como destino es **Av. Huarochirí** en Santa Anita. |
 
-`JR. LUNA PIZARRO` queda habilitada como origen de exportación. Para reincorporar una sede descartada, verifica su nombre y ubicación en el Excel vigente o confírmala como destino en Registro individual desde un origen operativo.
+`JR. LUNA PIZARRO` queda habilitada como origen de exportación. Para reincorporar una sede descartada, verifica su nombre y ubicación en el desplegable **Destino** del formato masivo vigente.
 
 ## Publicación en Cloudflare Pages
 

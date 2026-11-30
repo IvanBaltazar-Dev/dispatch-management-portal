@@ -339,30 +339,7 @@ td small { display: block; margin-top: 0.11rem; color: var(--muted); font-size: 
 .delete-action { color: var(--error); }
 .delete-action:hover:enabled { background: #fbecee; }
 .order-code { white-space: nowrap; color: #204a34; font-variant-numeric: tabular-nums; }
-.order-via, .order-details .order-via {
-  display: block;
-  width: fit-content;
-  max-width: 100%;
-  margin: 0.26rem 0 0;
-  padding: 0.12rem 0.42rem;
-  border-radius: 0.35rem;
-  background: var(--via-badge, #edf2ed);
-  color: var(--via-ink, #365044);
-  font-size: 0.72rem;
-  font-weight: 730;
-}
-[data-despacho='manual'] {
-  --via-ink: #513572;
-  --via-badge: #eee3fa;
-  --via-row: #faf6fe;
-  --via-active: #f0e7f8;
-  --via-border: #b49acb;
-}
-tbody tr[data-despacho='manual'] { background: var(--via-row); }
-tbody tr[data-despacho='manual']:is(:hover, :focus-within, :has(.cell-select input:checked)) {
-  background: var(--via-active);
-}
-.batch-manual-note { grid-column: 1 / -1; margin: 0; color: #47594d; font-size: 0.8rem; }
+.batch-destination-note { grid-column: 1 / -1; margin: 0; color: #47594d; font-size: 0.8rem; }
 .order-channel {
   display: table;
   margin-top: 0.28rem;
@@ -606,11 +583,6 @@ dialog::backdrop { background: #0c2219ae; backdrop-filter: blur(4px); }
   .mobile-card-label .icon { width: 1rem; height: 1rem; color: #296143; }
   td.recipient { padding-block: 0.3rem; border-block: 1px solid #edf1e9; }
   tbody tr[data-estado='enviado'] { border-inline-start: 3px solid #1aca67; }
-  tbody tr[data-despacho='manual'] {
-    border-color: var(--via-border);
-    border-inline-start-width: 3px;
-    background: var(--via-row);
-  }
   .row-actions { justify-content: flex-start; }
   td.order-code small { white-space: normal; }
 }

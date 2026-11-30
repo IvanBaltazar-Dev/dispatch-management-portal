@@ -5,6 +5,16 @@ const source = new URL('../site/', import.meta.url);
 const output = new URL('../dist/', import.meta.url);
 const asset = name => new URL(name, output);
 
+const directoryScript = await readFile(new URL('yiwu-agencias-shalom.js', source), 'utf8');
+const directory = JSON.parse(directoryScript.slice(directoryScript.indexOf('{'), directoryScript.lastIndexOf('}') + 1));
+const { destinos } = JSON.parse(await readFile(new URL('panel/shalom-catalogo.json', source), 'utf8'));
+const destinationCodes = Object.values(directory).flat().map(([, , code]) => code);
+const allowedDestinations = new Set(destinos);
+if (destinationCodes.length !== allowedDestinations.size || new Set(destinationCodes).size !== allowedDestinations.size ||
+    !destinationCodes.every(code => allowedDestinations.has(code))) {
+  throw new Error('El catálogo público debe coincidir con los destinos del formato masivo de Shalom Pro.');
+}
+
 async function version(name) {
   return createHash('sha256').update(await readFile(asset(name))).digest('hex').slice(0, 12);
 }

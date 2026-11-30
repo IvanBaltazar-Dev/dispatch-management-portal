@@ -137,7 +137,7 @@
               <button id="enviar-lote" class="button batch-send" type="button"><i class="icon check-icon" aria-hidden="true"></i><span>Marcar enviados</span></button>
               <button id="eliminar-lote" class="button ghost delete-action" type="button" aria-haspopup="dialog" aria-controls="confirmar-eliminacion">Eliminar seleccionados</button>
             </div>
-            <p id="lote-registro-manual" class="batch-manual-note" role="status" hidden></p>
+            <p id="lote-destino-fuera-formato" class="batch-destination-note" role="status" hidden></p>
             <p id="error-seleccion" class="notice error" role="status" hidden></p>
           </div>
         </div>
@@ -163,10 +163,9 @@
               <dt><span class="order-detail-icon" aria-hidden="true"><i class="icon pin-icon"></i></span>Agencia elegida por el cliente</dt>
               <dd id="pedido-agencia"></dd>
               <dd id="pedido-direccion" class="detail-secondary"></dd>
-              <dd id="pedido-modalidad" class="order-via" hidden></dd>
             </div>
           </dl>
-          <p id="pedido-registro-manual" class="notice" hidden>Verifica la agencia y registra el envío en Shalom antes de confirmar el despacho.</p>
+          <p id="pedido-destino-fuera-formato" class="notice" hidden>La agencia de este pedido quedó fuera del formato masivo. Verifica el destino antes de despachar.</p>
 
           <div class="package-grid">
             <section class="package-fields" aria-labelledby="titulo-medidas">

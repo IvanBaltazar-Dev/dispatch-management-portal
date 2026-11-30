@@ -89,8 +89,7 @@ async function shipmentCatalog(env, pageUrl) {
 }
 
 function servesVia(proName, detail, via, excelDestinations) {
-  return via === 'aereo' ? Boolean(proName) && detail.aereo === true
-    : excelDestinations.has(proName);
+  return excelDestinations.has(proName) && (via !== 'aereo' || detail.aereo === true);
 }
 
 async function catalogContainsOrder(env, pageUrl, order) {
@@ -107,21 +106,19 @@ async function panelCatalog(env, pageUrl) {
   for (const [department, entries] of Object.entries(directory)) {
     const labels = new Map();
     for (const [name, , proName, detail = {}] of entries) {
-      const exportable = excelDestinations.has(proName);
-      if (!exportable && !servesVia(proName, detail, 'aereo')) continue;
+      if (!excelDestinations.has(proName)) continue;
       const place = [...new Set([detail.distrito, detail.provincia, department].filter(Boolean))].join(' · ');
-      labels.set(normalizeAgency(name), { name: cleanText(name), proName, exportable, place, search: normalizeAgency(`${name} ${place} ${proName}`) });
+      labels.set(normalizeAgency(name), { name: cleanText(name), proName, place, search: normalizeAgency(`${name} ${place} ${proName}`) });
     }
     branches.set(department, labels);
   }
 
   const destinationFor = order => branches.get(order.departamento)?.get(normalizeAgency(order.agencia));
-  const canExport = order => destinationFor(order)?.exportable === true;
 
   return {
     origenes,
     mercaderias,
-    canExport,
+    canExport: order => Boolean(destinationFor(order)),
     maximo,
     departamentos: [...branches.keys()],
     agenciesMatching(query, department) {
@@ -136,7 +133,7 @@ async function panelCatalog(env, pageUrl) {
       return {
         ...order,
         shalom_destino: branch?.proName ?? null,
-        shalom_exportable: branch?.exportable === true,
+        shalom_exportable: Boolean(branch),
         shalom_ubicacion: branch?.place ?? order.departamento,
         // RETURNING puede leer la fila antes de que el trigger cree el aviso.
         aviso_whatsapp: order.aviso_whatsapp ?? (scheduledNotice ? 'pendiente' : null),

@@ -91,20 +91,6 @@ let shipmentPackages;
 const hasPackage = order => Boolean(order.shalom_mercaderia && order.shalom_cantidad);
 const isReady = order => hasPackage(order) && !order.despachado_en;
 const isExportable = order => isReady(order) && order.shalom_exportable === true;
-const handlingLabels = {
-  excel: 'Coincide con formato Shalom Pro',
-  manual: 'Registro manual',
-};
-
-function handlingOf(order) {
-  return order.shalom_exportable ? 'excel' : 'manual';
-}
-
-function setHandlingLabel(label, handling) {
-  label.hidden = !handling;
-  label.dataset.despacho = handling;
-  label.textContent = handlingLabels[handling] ?? '';
-}
 const canPrepare = order => !order.despachado_en && !hasPackage(order);
 const orderStage = order => order.despachado_en ? 'enviado' : hasPackage(order) ? 'preparado' : 'recibido';
 const hasFilter = () => Boolean(search.value.trim() || regionFilter.value || channelFilter.value || filterStage || filterDate.period);
@@ -204,15 +190,15 @@ function updateSelection() {
   sendBatch.disabled = loading;
   sendBatch.querySelector('span').textContent = `Marcar enviados (${ready})`;
   const exportable = selection.filter(isExportable).length;
-  const manualCount = ready - exportable;
+  const excluded = ready - exportable;
   exportButton.hidden = !exportable;
   exportButton.disabled = exporting || loading || !exportable;
   exportButton.querySelector('span').textContent = `Exportar Excel (${exportable})`;
-  const manualNote = byId('lote-registro-manual');
-  manualNote.hidden = !manualCount;
-  manualNote.textContent = manualCount === 1
-    ? '1 pedido requiere registro manual en Shalom.'
-    : `${manualCount} pedidos requieren registro manual en Shalom.`;
+  const destinationNote = byId('lote-destino-fuera-formato');
+  destinationNote.hidden = excluded === 0;
+  destinationNote.textContent = excluded === 1
+    ? '1 pedido tiene un destino fuera del formato masivo.'
+    : `${excluded} pedidos tienen destinos fuera del formato masivo.`;
 }
 
 function updateFilterControls() {
@@ -342,12 +328,6 @@ function renderOrder(order) {
   recipient.append(recipientDetails);
   cardField(recipient, 'recipient', 'person', 'Destinatario');
   const destination = textCell(row, order.agencia, order.shalom_ubicacion || order.departamento);
-  const handling = handlingOf(order);
-  row.dataset.despacho = handling;
-  const handlingLabel = document.createElement('span');
-  handlingLabel.className = 'order-via';
-  setHandlingLabel(handlingLabel, handling);
-  destination.append(handlingLabel);
   cardField(destination, 'destination', 'pin', 'Agencia de destino');
   const bundles = packagesOf(order);
   const units = bundles.reduce((total, bundle) => total + bundle.cantidad, 0);
@@ -536,9 +516,7 @@ function editOrder(order) {
   byId('pedido-direccion').textContent = order.direccion;
   byId('pedido-destinatario').textContent = order.nombre;
   byId('pedido-documento').textContent = `${tipoDocumento(order.dni)} ${order.dni} · ${phoneLabel(order.celular)}`;
-  const handling = handlingOf(order);
-  setHandlingLabel(byId('pedido-modalidad'), handling);
-  byId('pedido-registro-manual').hidden = sent || handling !== 'manual';
+  byId('pedido-destino-fuera-formato').hidden = sent || order.shalom_exportable;
   const [first, ...others] = packagesOf(order);
   form.elements.mercaderia.value = first?.mercaderia || '';
   form.elements.cantidad.value = first?.cantidad ?? 1;

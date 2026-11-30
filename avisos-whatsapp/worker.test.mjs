@@ -86,7 +86,7 @@ async function prepare(env, codigo) {
   await request(env, '/api/panel/pedidos', 'PATCH', { codigo, mercaderia: 'CAJA', cantidad: 1 });
 }
 
-test('registra y prepara Shalom aéreo desde el formulario y Jumpseller sin duplicar', async t => {
+test('exige un destino del formato masivo incluso para pedidos con modalidad aérea', async t => {
   const { env, database } = testEnv(t, '', documentMigration);
   const agency = 'Iquitos Av Tupac Amaru';
   const department = 'Loreto';
@@ -95,12 +95,13 @@ test('registra y prepara Shalom aéreo desde el formulario y Jumpseller sin dupl
   const directory = JSON.parse(source.slice(source.indexOf('{'), source.lastIndexOf('}') + 1));
   assert.equal(Object.values(directory).flat().filter(([, , , details]) => details?.aereo).length, 253);
   const [, address, proName] = directory[department].find(([name]) => name === agency);
+  const destinos = ['PILCOMAYO'];
   env.ASSETS = { fetch: url => new Response(new URL(url).pathname.startsWith('/panel/')
-    ? JSON.stringify({ origenes: ['LIMA'], destinos: ['PILCOMAYO'], mercaderias: ['CAJA'], maximo: 100 })
+    ? JSON.stringify({ origenes: ['LIMA'], destinos, mercaderias: ['CAJA'], maximo: 100 })
     : source) };
   const details = { agencia: agency, departamento: department, direccion: address };
   await request(env, '/api/pedidos', 'POST', orderData(details), 422);
-  const registered = await createOrder(env, { ...details, via_shalom: 'aereo' });
+  await request(env, '/api/pedidos', 'POST', orderData({ ...details, via_shalom: 'aereo' }), 422);
 
   const secret = 'firma ficticia para aéreo';
   env.JUMPSELLER_WEBHOOK_SECRET = secret;
@@ -127,6 +128,11 @@ test('registra y prepara Shalom aéreo desde el formulario y Jumpseller sin dupl
     additional_fields: order.additional_fields.map(field => field.label === 'Agencia Shalom' ? { ...field, value: 'Pilcomayo' } : field),
   };
   assert.equal((await sendPaid(groundAgency)).status, 422);
+  assert.equal((await sendPaid()).status, 422);
+  assert.equal(database.prepare('SELECT count(*) AS total FROM pedidos_despacho').get().total, 0);
+
+  destinos.push(proName);
+  const registered = await createOrder(env, { ...details, via_shalom: 'aereo' });
   assert.equal((await sendPaid()).status, 200);
   assert.equal((await sendPaid()).status, 200);
   assert.equal(database.prepare('SELECT count(*) AS total FROM pedidos_despacho').get().total, 2);
@@ -135,9 +141,6 @@ test('registra y prepara Shalom aéreo desde el formulario y Jumpseller sin dupl
   assert.deepEqual(pedidos.map(({ numero_pedido, canal, via_shalom, shalom_destino }) =>
     [numero_pedido, canal, via_shalom, shalom_destino]),
     [['#2104', 'tiktok', 'aereo', proName], [registered, 'formulario', 'aereo', proName]]);
-  await prepare(env, registered);
-  await request(env, '/api/panel/exportacion', 'PATCH',
-    { pedidos: [registered], origen: 'LIMA', documento: '00000001', telefono: '900000000' }, 409);
   for (const { codigo } of pedidos) await prepare(env, codigo);
   const result = await request(env, '/api/panel/lote', 'PATCH', {
     accion: 'enviar', pedidos: pedidos.map(({ codigo }) => ({ codigo })),
@@ -163,7 +166,7 @@ test('exporta destinos de la plantilla activa sin depender de la modalidad hist�
     assert.equal(pedido.shalom_destino, agencyName);
     return pedido;
   }
-  assert.deepEqual(new Set(Object.values(directory).flat().filter(entry => entry[3]?.terrestre !== false).map(entry => entry[2])),
+  assert.deepEqual(new Set(Object.values(directory).flat().map(entry => entry[2])),
     new Set(catalog.destinos));
   const excel = await register('Lima', 'SJL-AV.PROCERES');
   const aerial = await register('Loreto', 'IQUITOS  AV TUPAC AMARU', 'aereo');
