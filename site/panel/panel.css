@@ -280,6 +280,7 @@ body:has(.login-shell:not([hidden])) { min-height: 100svh; }
 .orders-filters { display: flex; flex: 1 1 24rem; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 0.45rem; }
 .filter-search { flex: 1 1 13.5rem; max-width: 22rem; min-width: 8rem; }
 .orders-filters select { width: auto; max-width: 12rem; flex: 1 1 9rem; }
+#filtro-modalidad:has(option[value='aereo']:checked) { border-color: #63339a; color: #482273; background-color: #f0e6fe; }
 .orders-filters .button { min-height: 2.85rem; }
 .date-toolbar { margin: 0 1.25rem 0.95rem; padding: 0.66rem 0.8rem; border: 1px solid #e1e9dc; border-radius: 0.68rem; background: #f8faf5; }
 .date-options, .date-filter { display: flex; align-items: center; flex-wrap: wrap; gap: 0.34rem; }
@@ -325,7 +326,8 @@ tbody tr:nth-child(even) { background: var(--row-background, #f9fbf7); }
 tbody tr + tr { border-top: 1px solid #e6ece3; }
 tbody tr:hover, tbody tr:focus-within { background: var(--row-hover, #eff6eb); }
 tbody tr:has(.cell-select input:checked) { background: var(--row-selected, #eaf3e6); }
-tbody tr[data-via='aereo'] { --row-background: #f6f0fd; --row-hover: #f1e9fb; --row-selected: #e9dbf9; }
+tbody tr[data-via='aereo'] { --row-background: #f3eafe; --row-hover: #ecdefa; --row-selected: #e8d8f9; }
+tbody tr[data-via='aereo'] .cell-select { box-shadow: inset 4px 0 #63339a; }
 td { min-height: 4.25rem; font-size: 0.86rem; font-weight: 740; overflow-wrap: anywhere; }
 td small { display: block; margin-top: 0.11rem; color: var(--muted); font-size: 0.77rem; font-weight: 600; }
 .cell-select { width: 2.7rem; padding-left: 1.25rem; }
@@ -356,14 +358,26 @@ td small { display: block; margin-top: 0.11rem; color: var(--muted); font-size: 
 .order-channel[data-canal='compra_web'] { background: #e6effb; color: #214a77; }
 .order-channel[data-canal='tiktok'] { background: #f5e9f2; color: #62204c; }
 .order-modality, .order-details dd.order-modality {
-  display: table;
-  margin-top: 0.28rem;
-  padding: 0.12rem 0.42rem;
-  border-radius: 0.35rem;
-  background: #e8d8fa;
-  color: #451d78;
-  font-size: 0.73rem;
-  font-weight: 780;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.32rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 1rem;
+  background: #54288c;
+  color: #fff;
+  font-size: 0.82rem;
+  font-weight: 820;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.order-modality::before {
+  content: '';
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M21.5 6.1a2.1 2.1 0 0 0-3-3l-4.4 4.4L5 5.5 3.4 7.1l7.2 3.8-3.4 3.4-3-.4-1.8 1.8 4.4 1.7 1.7 4.4 1.8-1.8-.4-3 3.4-3.4 3.8 7.2 1.6-1.6-2-9.1 4.8-4.2Z' fill='black'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 .recipient small { display: flex; flex-wrap: wrap; gap: 0 0.65rem; font-variant-numeric: tabular-nums; }
 .recipient small span { white-space: nowrap; }
@@ -595,6 +609,8 @@ dialog::backdrop { background: #0c2219ae; backdrop-filter: blur(4px); }
   .mobile-card-label .icon { width: 1rem; height: 1rem; color: #296143; }
   td.recipient { padding-block: 0.3rem; border-block: 1px solid #edf1e9; }
   tbody tr[data-estado='enviado'] { border-inline-start: 3px solid #1aca67; }
+  tbody tr[data-via='aereo'] { border-inline-start: 4px solid #63339a; }
+  tbody tr[data-via='aereo'] .cell-select { box-shadow: none; }
   .row-actions { justify-content: flex-start; }
   td.order-code small { white-space: normal; }
 }
@@ -675,6 +691,7 @@ dialog::backdrop { background: #0c2219ae; backdrop-filter: blur(4px); }
   .orders-filters { display: grid; flex: none; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0.42rem; }
   .filter-search { grid-column: 1 / -1; min-width: 0; max-width: none; }
   .orders-filters select { width: 100%; max-width: none; }
+  #filtro-modalidad { grid-column: 1 / -1; }
   .orders-filters .button { grid-column: 1 / -1; justify-self: end; min-height: 2rem; padding-block: 0.25rem; }
   .date-toolbar { margin: 0 0.68rem 0.68rem; padding: 0.6rem; }
   .date-filter { display: grid; grid-template-columns: 0.75fr 0.75fr 1.5fr; width: 100%; }

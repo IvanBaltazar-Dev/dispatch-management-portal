@@ -20,6 +20,7 @@ const encodedDigest = /^[A-Za-z0-9_-]{43}$/;
 const limaDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Lima', dateStyle: 'short' });
 const orderChannel = `CASE WHEN solicitud GLOB 'jumpseller:*' THEN coalesce(canal_compra, 'compra_web') ELSE 'formulario' END`;
 const orderChannels = ['tiktok', 'compra_web', 'formulario'];
+const orderModalities = ['terrestre', 'aereo'];
 const orderColumns = `id,codigo,creado_en,agencia,departamento,direccion,nombre,dni,celular,shalom_mercaderia,shalom_cantidad,
   shalom_contacto_doc,shalom_contacto_telefono,shalom_grr,shalom_medidas,shalom_bultos,despachado_en,notificar_whatsapp,
   CASE WHEN solicitud LIKE 'jumpseller:%' THEN '#' || substr(solicitud, 12) ELSE codigo END AS numero_pedido,
@@ -229,7 +230,7 @@ async function receiveJumpsellerPayment(request, env, url) {
       return json({ error: 'Faltan datos del destinatario o de la agencia.' }, 422);
     }
     const via_shalom = normalizeAgency(fields.get('MODALIDAD SHALOM') || 'terrestre').toLowerCase();
-    if (!['terrestre', 'aereo'].includes(via_shalom)) return json({ error: 'Modalidad de Shalom no válida.' }, 422);
+    if (!orderModalities.includes(via_shalom)) return json({ error: 'Modalidad de Shalom no válida.' }, 422);
     const branch = matchJumpsellerAgency(await shipmentCatalog(env, url), agency, address, via_shalom);
     if (!branch) return json({ error: 'La agencia del pedido no está disponible para la modalidad de Shalom elegida.' }, 422);
 
@@ -358,9 +359,10 @@ async function readOwnerOrders(env, url) {
   const department = url.searchParams.get('departamento') || null;
   const stage = url.searchParams.get('estado') || null;
   const channel = url.searchParams.get('canal') || null;
+  const modality = url.searchParams.get('via_shalom') || null;
   const catalog = await panelCatalog(env, url);
   if ((department && !catalog.departamentos.includes(department)) || (stage && !orderStages.includes(stage)) ||
-      (channel && !orderChannels.includes(channel))) {
+      (channel && !orderChannels.includes(channel)) || (modality && !orderModalities.includes(modality))) {
     return json({ error: 'Elige un filtro de la lista.' }, 400);
   }
   const where = [];
@@ -370,6 +372,7 @@ async function readOwnerOrders(env, url) {
   if (department) add('departamento = ?', department);
   if (stage) add('estado = ?', stage);
   if (channel) add(`(${orderChannel}) = ?`, channel);
+  if (modality) add('via_shalom = ?', modality);
   const [firstDay, endDay] = dateBounds(period, from, until);
   // El día de operación comienza a las 05:00 UTC (medianoche en Lima).
   if (firstDay) add('creado_en >= ?', `${firstDay}T05:00:00.000Z`);
@@ -700,7 +703,7 @@ export default {
         !order.agencia || !order.departamento || !order.direccion ||
         order.nombre.length > 120 || !fullName.test(order.nombre) ||
         typeof order.celular !== 'string' || !/^9\d{8}$/.test(order.celular) ||
-        ![undefined, 'terrestre', 'aereo'].includes(order.via_shalom) || typeof order.notificar_whatsapp !== 'boolean') {
+        (order.via_shalom !== undefined && !orderModalities.includes(order.via_shalom)) || typeof order.notificar_whatsapp !== 'boolean') {
       return json({ error: 'Datos inválidos' }, 422);
     }
 

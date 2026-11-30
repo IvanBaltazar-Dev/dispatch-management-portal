@@ -33,6 +33,7 @@ const editorClose = byId('cerrar-preparacion');
 const search = byId('buscar-pedido');
 const regionFilter = byId('filtro-departamento');
 const channelFilter = byId('filtro-canal');
+const modalityFilter = byId('filtro-modalidad');
 const channelLabels = { tiktok: 'TikTok', compra_web: 'Compra web', formulario: 'Formulario de despacho' };
 const stageButtons = [...byId('filtro-etapa').querySelectorAll('button')];
 const dateButtons = [...byId('filtro-fecha').querySelectorAll('button')];
@@ -94,7 +95,7 @@ const isAerial = order => order.via_shalom === 'aereo';
 const isExportable = order => !isAerial(order) && isReady(order) && order.shalom_exportable === true;
 const canPrepare = order => !order.despachado_en && !hasPackage(order);
 const orderStage = order => order.despachado_en ? 'enviado' : hasPackage(order) ? 'preparado' : 'recibido';
-const hasFilter = () => Boolean(search.value.trim() || regionFilter.value || channelFilter.value || filterStage || filterDate.period);
+const hasFilter = () => Boolean(search.value.trim() || regionFilter.value || channelFilter.value || modalityFilter.value || filterStage || filterDate.period);
 
 if (window.location.protocol === 'https:') {
   byId('seguridad').textContent = 'Conexión cifrada y acceso reservado a la cuenta autorizada de YIWU.';
@@ -144,6 +145,7 @@ function setLogin(message = '') {
   search.value = '';
   regionFilter.value = '';
   channelFilter.value = '';
+  modalityFilter.value = '';
   filterStage = '';
   resetDateFilter();
   updateFilterControls();
@@ -429,6 +431,7 @@ function orderFilters() {
   if (search.value.trim()) params.set('buscar', search.value.trim());
   if (regionFilter.value) params.set('departamento', regionFilter.value);
   if (channelFilter.value) params.set('canal', channelFilter.value);
+  if (modalityFilter.value) params.set('via_shalom', modalityFilter.value);
   if (filterStage) params.set('estado', filterStage);
   if (filterDate.period) params.set('periodo', filterDate.period);
   if (filterDate.period === 'rango') {
@@ -722,8 +725,9 @@ search.addEventListener('input', () => {
   filterTimer = setTimeout(applyFilters, 220);
 });
 byId('filtros-pedidos').addEventListener('submit', event => { event.preventDefault(); applyFilters(); });
-regionFilter.addEventListener('change', () => { updateFilterControls(); applyFilters(); });
-channelFilter.addEventListener('change', () => { updateFilterControls(); applyFilters(); });
+for (const filter of [regionFilter, channelFilter, modalityFilter]) {
+  filter.addEventListener('change', () => { updateFilterControls(); applyFilters(); });
+}
 for (const button of stageButtons) {
   button.addEventListener('click', () => {
     if (filterStage === button.dataset.stage) return;
@@ -771,6 +775,7 @@ byId('limpiar-filtros').addEventListener('click', () => {
   search.value = '';
   regionFilter.value = '';
   channelFilter.value = '';
+  modalityFilter.value = '';
   filterStage = '';
   resetDateFilter();
   updateFilterControls();

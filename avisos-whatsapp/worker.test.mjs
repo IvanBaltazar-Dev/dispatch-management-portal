@@ -210,6 +210,15 @@ test('respeta la modalidad elegida en agencias con ambas opciones y excluye los 
   await request(env, '/api/pedidos', 'POST', { ...previous, via_shalom: 'terrestre', nombre: 'Otro Cliente' }, 409);
   assert.equal(database.prepare('SELECT via_shalom FROM pedidos_despacho WHERE solicitud = ?').get(previous.solicitud).via_shalom, 'terrestre');
 
+  const list = '/api/panel/pedidos?departamento=Loreto&estado=preparado&buscar=Iquitos&canal=formulario';
+  const aerialOrders = await request(env, `${list}&via_shalom=aereo`, 'GET');
+  assert.deepEqual(aerialOrders.pedidos.map(({ codigo }) => codigo), [aerial.codigo]);
+  const groundOrders = await request(env, `${list}&via_shalom=terrestre`, 'GET');
+  assert.deepEqual(groundOrders.pedidos.map(({ codigo }) => codigo), [previousCode, groundAtSameAgency.codigo]);
+  const earlierGroundOrders = await request(env, `${list}&via_shalom=terrestre&antes=${groundAtSameAgency.id}`, 'GET');
+  assert.deepEqual(earlierGroundOrders.pedidos, []);
+  await request(env, `${list}&via_shalom=tren`, 'GET', undefined, 400);
+
   const exportBatch = (pedidos, expected = 200) => request(env, '/api/panel/exportacion', 'PATCH',
     { pedidos, origen: 'JR. LUNA PIZARRO', documento: '00000001', telefono: '900000000' }, expected);
   await exportBatch([excel.codigo, retiredCode], 409);
