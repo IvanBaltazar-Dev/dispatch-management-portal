@@ -26,7 +26,9 @@ export function createShalomReview(download) {
   const closeButton = byId('cerrar-revision-excel');
   const notice = byId('error-revision-excel');
   const airSection = byId('revision-aereos');
+  const airSummary = byId('resumen-revision-aereos');
   const airTitle = byId('titulo-revision-aereos');
+  const airView = byId('ver-revision-aereos');
   const airList = byId('lista-revision-aereos');
   const downloaded = byId('revision-excel-descargado');
   const picker = originPicker(origin, byId('menu-origen'), byId('lista-origenes'), byId('sin-origenes'), normalizeOrigin);
@@ -48,8 +50,9 @@ export function createShalomReview(download) {
       return;
     }
     airTitle.textContent = airOrders.length === 1
-      ? '1 pedido para cambiar a Aéreo en Shalom Pro'
-      : `${airOrders.length} pedidos para cambiar a Aéreo en Shalom Pro`;
+      ? '1 pedido aéreo'
+      : `${airOrders.length} pedidos aéreos`;
+    airView.textContent = airOrders.length === 1 ? 'Ver pedido' : 'Ver todos';
     const positions = new Map(airOrders.map(order => [order.codigo, []]));
     const agency = selectedOrigin();
     if (agency) {
@@ -57,6 +60,7 @@ export function createShalomReview(download) {
         shalomRows(orders, agency, catalog).forEach(({ order }, index) => positions.get(order.codigo)?.push(index + 2));
       } catch { /* La descarga muestra el límite de la plantilla si no se puede ordenar el lote. */ }
     }
+    const scroll = airList.scrollTop;
     airList.replaceChildren(...airOrders.map(order => {
       const row = document.createElement('li');
       const id = document.createElement('strong');
@@ -68,6 +72,7 @@ export function createShalomReview(download) {
       row.append(id, destination);
       return row;
     }));
+    airList.scrollTop = scroll;
   }
 
   function showError(message = '') {
@@ -136,7 +141,7 @@ export function createShalomReview(download) {
       if (airSection.hidden) dialog.close();
       else {
         downloaded.hidden = false;
-        airTitle.focus();
+        airSummary.focus();
       }
     } catch (error) {
       if (dialog.open) showError(error.message || 'Vuelve a intentar la descarga.');
@@ -152,6 +157,7 @@ export function createShalomReview(download) {
       const agencies = catalog.origenes;
       picker.setOptions(agencies);
       form.reset();
+      airSection.open = false;
       origin.value = agencies.includes(defaultOrigin) ? defaultOrigin : '';
       for (const field of [origin, phone, dni, grr]) field.setCustomValidity('');
       try {

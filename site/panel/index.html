@@ -269,12 +269,21 @@
         </header>
         <div class="editor-body">
           <p id="instruccion-revision-excel" class="batch-instruction">Completa los datos de la persona que realizará el envío. Se usarán en todo el Excel.</p>
-          <section id="revision-aereos" class="export-air-review" aria-labelledby="titulo-revision-aereos" hidden>
-            <h3 id="titulo-revision-aereos" tabindex="-1"></h3>
-            <p>El Excel usa el nombre base de la agencia. En Registro Masivo, ubica cada envío de esta lista por destinatario y agencia. Abre el lápiz y elige el destino «- AEREO» antes de pulsar Registrar envíos.</p>
-            <ul id="lista-revision-aereos"></ul>
-            <p id="revision-excel-descargado" role="status" hidden>Excel descargado. Usa esta lista durante la revisión del lote en Shalom Pro.</p>
-          </section>
+          <details id="revision-aereos" class="export-air-review" hidden>
+            <summary id="resumen-revision-aereos">
+              <strong id="titulo-revision-aereos"></strong>
+              <span class="export-air-toggle">
+                <span id="ver-revision-aereos">Ver todos</span>
+                <span class="export-air-hide">Ocultar</span>
+                <span class="export-air-chevron" aria-hidden="true"></span>
+              </span>
+            </summary>
+            <div class="export-air-details">
+              <p>En Registro Masivo de Shalom Pro, ubica cada pedido por destinatario y agencia. Abre el lápiz y elige «- AEREO» antes de registrar el lote.</p>
+              <ul id="lista-revision-aereos" tabindex="0" role="list" aria-label="Pedidos para cambiar a Aéreo en Shalom Pro"></ul>
+            </div>
+          </details>
+          <p id="revision-excel-descargado" class="export-download-status" role="status" hidden>Excel descargado. Puedes seguir consultando los pedidos aéreos.</p>
           <div class="export-fields">
             <div class="export-origin">
               <label class="field" for="origen">Agencia de origen</label>

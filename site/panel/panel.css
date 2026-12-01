@@ -546,19 +546,66 @@ dialog::backdrop { background: #0c2219ae; backdrop-filter: blur(4px); }
 .batch-conflict-label { margin-top: 0.32rem; color: var(--error); font-size: 0.76rem; font-weight: 700; }
 .export-dialog { width: min(36rem, 100% - 2rem); }
 .export-air-review {
-  display: grid;
-  gap: 0.55rem;
   min-width: 0;
-  padding: 0.8rem 0.9rem;
   border: 1px solid #dac7ed;
   border-radius: 0.8rem;
   background: #f7f1fc;
   color: #451d78;
   font-size: 0.85rem;
 }
-.export-air-review :is(h3, p, ul) { margin: 0; }
-.export-air-review h3 { font-size: 0.94rem; }
-.export-air-review ul { display: grid; gap: 0.35rem; padding: 0; list-style: none; }
+.export-air-review summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 3rem;
+  padding: 0.45rem 0.75rem;
+  border-radius: inherit;
+  list-style: none;
+  cursor: pointer;
+}
+.export-air-review summary::-webkit-details-marker { display: none; }
+.export-air-review summary:focus-visible { outline-offset: -3px; }
+.export-air-review summary:hover { background: #f0e6fa; }
+.export-air-review summary strong { font-size: 0.94rem; overflow-wrap: anywhere; }
+.export-air-toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.3rem 0.55rem;
+  border: 1px solid #dac7ed;
+  border-radius: 0.5rem;
+  background: #fff;
+  font-size: 0.79rem;
+  font-weight: 740;
+}
+.export-air-chevron {
+  width: 0.36rem;
+  height: 0.36rem;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.export-air-review[open] .export-air-chevron { transform: translateY(2px) rotate(225deg); }
+.export-air-review:not([open]) .export-air-hide,
+.export-air-review[open] #ver-revision-aereos { display: none; }
+.export-air-details {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.3rem 0.75rem 0.7rem;
+}
+.export-air-review :is(p, ul) { margin: 0; }
+.export-air-review ul {
+  display: grid;
+  gap: 0.35rem;
+  max-block-size: min(12rem, 30vh);
+  padding: 0.12rem 0.25rem 0.12rem 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #a78bc6 transparent;
+  list-style: none;
+}
 .export-air-review li {
   display: grid;
   gap: 0.12rem;
@@ -569,6 +616,7 @@ dialog::backdrop { background: #0c2219ae; backdrop-filter: blur(4px); }
   overflow-wrap: anywhere;
 }
 .export-air-review li span { font-size: 0.79rem; }
+.export-download-status { margin: 0; color: #1f6645; font-size: 0.83rem; font-weight: 700; }
 .export-heading { display: grid; gap: 0.32rem; min-width: 0; }
 .export-brand {
   display: block;
