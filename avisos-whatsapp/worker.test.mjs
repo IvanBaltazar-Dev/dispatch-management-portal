@@ -223,7 +223,7 @@ test('respeta la modalidad elegida en agencias con ambas opciones y excluye los 
     { pedidos, origen: 'JR. LUNA PIZARRO', documento: '00000001', telefono: '900000000' }, expected);
   await exportBatch([excel.codigo, retiredCode], 409);
   await exportBatch([aerial.codigo], 409);
-  assert.match((await exportBatch([excel.codigo, aerial.codigo], 409)).error, /pedidos aéreos/);
+  assert.match((await exportBatch([excel.codigo, aerial.codigo], 409)).error, /destinos aéreos/);
   assert.equal(database.prepare('SELECT count(*) AS total FROM pedidos_despacho WHERE shalom_contacto_doc IS NOT NULL').get().total, 0);
   const eligible = [excel.codigo, previousCode, groundAtSameAgency.codigo, huayruropata.codigo];
   const exported = (await exportBatch(eligible)).pedidos;

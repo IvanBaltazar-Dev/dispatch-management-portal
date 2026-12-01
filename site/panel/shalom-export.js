@@ -35,7 +35,7 @@ function writeNumber(sheet, cell, value, replaceFormula = false) {
 
 export async function exportShalom(pedidos, origen, catalogo) {
   if (pedidos.some(order => order.via_shalom === 'aereo')) {
-    throw new Error('Los pedidos aéreos se registran individualmente en Shalom Pro.');
+    throw new Error('La plantilla de Excel no incluye destinos aéreos. Selecciona el destino aéreo en el registro web de Shalom Pro.');
   }
   const lines = pedidos.flatMap(order => packagesOf(order).map(bundle => ({ order, bundle })));
   if (!lines.length || !catalogo.origenes.includes(origen)) {

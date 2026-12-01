@@ -599,7 +599,7 @@ async function saveOwnerExport(request, env, url) {
     WHERE codigo IN (SELECT value FROM json_each(?)) AND estado = 'preparado'
   `).bind(JSON.stringify(codes)).all();
   if (selectedOrders.some(order => order.via_shalom === 'aereo')) {
-    return json({ error: 'Los pedidos aéreos se registran individualmente en Shalom Pro y quedan fuera del Excel.' }, 409);
+    return json({ error: 'La plantilla de Excel no incluye destinos aéreos. Selecciona el destino aéreo en el registro web de Shalom Pro.' }, 409);
   }
   const exportConflict = () => json({ error: 'El Excel admite pedidos terrestres preparados cuyo destino figura en la plantilla de Shalom Pro.' }, 409);
   if (selectedOrders.length !== codes.length || !selectedOrders.every(catalog.canExport)) return exportConflict();
