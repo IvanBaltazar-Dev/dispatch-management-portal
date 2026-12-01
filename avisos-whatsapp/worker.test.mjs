@@ -152,7 +152,7 @@ test('valida las agencias aéreas y respeta la modalidad del pedido pagado de Ju
   assert.equal(result.pedidos.filter(order => order.via_shalom === 'aereo' && order.despachado_en).length, 2);
 });
 
-test('respeta la modalidad elegida en agencias con ambas opciones y excluye los pedidos aéreos del Excel', async t => {
+test('exporta pedidos terrestres y aéreos con su destino base y conserva su modalidad', async t => {
   const { env, database } = testEnv(t);
   const read = file => readFileSync(new URL('../site/' + file, import.meta.url), 'utf8');
   const source = read('yiwu-agencias-shalom.js');
@@ -194,10 +194,10 @@ test('respeta la modalidad elegida en agencias con ambas opciones y excluye los 
   assert.equal(excel.via_shalom, 'terrestre');
   assert.equal(huayruropata.shalom_exportable, true);
   assert.equal(aerial.via_shalom, 'aereo');
-  assert.equal(aerial.shalom_exportable, false);
+  assert.equal(aerial.shalom_exportable, true);
   assert.equal(groundAtSameAgency.via_shalom, 'terrestre');
   assert.equal(groundAtSameAgency.shalom_exportable, true);
-  assert.ok(tarapoto.every(order => order.via_shalom === 'aereo' && !order.shalom_exportable));
+  assert.ok(tarapoto.every(order => order.via_shalom === 'aereo' && order.shalom_exportable));
 
   const previous = orderData({ agencia: aerial.agencia, departamento: aerial.departamento, direccion: aerial.direccion });
   const { codigo: previousCode } = database.prepare(`
@@ -222,18 +222,21 @@ test('respeta la modalidad elegida en agencias con ambas opciones y excluye los 
   const exportBatch = (pedidos, expected = 200) => request(env, '/api/panel/exportacion', 'PATCH',
     { pedidos, origen: 'JR. LUNA PIZARRO', documento: '00000001', telefono: '900000000' }, expected);
   await exportBatch([excel.codigo, retiredCode], 409);
-  await exportBatch([aerial.codigo], 409);
-  assert.match((await exportBatch([excel.codigo, aerial.codigo], 409)).error, /destinos aéreos/);
   assert.equal(database.prepare('SELECT count(*) AS total FROM pedidos_despacho WHERE shalom_contacto_doc IS NOT NULL').get().total, 0);
-  const eligible = [excel.codigo, previousCode, groundAtSameAgency.codigo, huayruropata.codigo];
+  const [airOnly] = (await exportBatch([aerial.codigo])).pedidos;
+  assert.equal(airOnly.via_shalom, 'aereo');
+  assert.equal(airOnly.shalom_destino, groundAtSameAgency.shalom_destino);
+  const eligible = [excel.codigo, aerial.codigo, previousCode, groundAtSameAgency.codigo, huayruropata.codigo];
   const exported = (await exportBatch(eligible)).pedidos;
   assert.deepEqual(exported.map(({ codigo }) => codigo), eligible);
-  assert.ok(exported.every(order => order.via_shalom === 'terrestre' && order.shalom_exportable));
+  assert.deepEqual(exported.map(order => order.via_shalom), ['terrestre', 'aereo', 'terrestre', 'terrestre', 'terrestre']);
+  assert.ok(exported.every(order => order.shalom_exportable));
   const updated = await request(env, '/api/panel/lote', 'PATCH', {
     accion: 'enviar', pedidos: [{ codigo: retiredCode }, { codigo: aerial.codigo }],
   });
   assert.equal(updated.pedidos.filter(order => order.despachado_en).length, 2);
   assert.deepEqual(updated.conflictos, []);
+  await exportBatch([aerial.codigo], 409);
 });
 
 test('recibe un envío pagado de Jumpseller una sola vez y muestra el número del carrito', async t => {

@@ -13,7 +13,7 @@ Portal para registrar solicitudes de envío y organizar el despacho de pedidos. 
 
 El formato oficial `Formato-Pro-Masivo-2026_11_30_17.xlsx` mantiene las 503 opciones del desplegable **Destino**. Allí figuran los nombres base de las agencias. El archivo carece de variantes `- AEREO` y de una columna para indicar la modalidad. El Excel de exportación precarga `JR. LUNA PIZARRO` como origen.
 
-El formulario y el carrito usan las sedes del formato masivo. Cuando la agencia ofrece ambas modalidades desde `JR. LUNA PIZARRO`, el cliente elige **Aéreo** o **Terrestre** en los resultados. El panel identifica los pedidos aéreos y los excluye del Excel. En el selector web de **Registro Masivo** o **Registro Individual** de Shalom Pro, selecciona la variante `- AEREO` de la sede para emitir la etiqueta del envío aéreo.
+El formulario y el carrito usan las sedes del formato masivo. Cuando la agencia ofrece ambas modalidades desde `JR. LUNA PIZARRO`, el cliente elige **Aéreo** o **Terrestre** en los resultados. El panel exporta ambos con el nombre base de la agencia y muestra las filas que requieren edición. En **Registro Masivo** de Shalom Pro, abre el lápiz de cada fila aérea y elige la variante `- AEREO` antes de confirmar el lote.
 
 El 30 de noviembre de 2026 se revisaron `JR. LUNA PIZARRO`, `AV. HUAROCHIRÍ` y `JR. RAYMONDI` (Jr. Antonio Raimondi). Los tres selectores de registro individual cubrieron 502 sedes, todas en el formato masivo. `SJL-AV.PROCERES` figura en el formato masivo y superó la validación en Shalom Pro desde Jr. Luna Pizarro con un pedido ficticio.
 

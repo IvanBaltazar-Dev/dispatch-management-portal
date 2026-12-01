@@ -172,7 +172,7 @@
               <dd id="pedido-modalidad" class="order-modality" hidden>Aéreo</dd>
             </div>
           </dl>
-          <p id="pedido-registro-aereo" class="notice notice-aerial" hidden>En Shalom Pro puedes elegir la variante «- AEREO» desde Registro Masivo o Registro Individual. Confirma el destino aéreo para emitir la etiqueta.</p>
+          <p id="pedido-registro-aereo" class="notice notice-aerial" hidden>En Registro Masivo de Shalom Pro, abre el lápiz de la fila y elige la variante «- AEREO» antes de registrar el envío. En Registro Individual, elige esa variante directamente.</p>
           <p id="pedido-destino-fuera-formato" class="notice" hidden>La agencia de este pedido quedó fuera del formato masivo. Verifica el destino antes de despachar.</p>
 
           <div class="package-grid">
@@ -269,6 +269,12 @@
         </header>
         <div class="editor-body">
           <p id="instruccion-revision-excel" class="batch-instruction">Completa los datos de la persona que realizará el envío. Se usarán en todo el Excel.</p>
+          <section id="revision-aereos" class="export-air-review" aria-labelledby="titulo-revision-aereos" hidden>
+            <h3 id="titulo-revision-aereos" tabindex="-1"></h3>
+            <p>El Excel usa el nombre base de la agencia. Al subirlo a Registro Masivo, abre el lápiz de cada envío de esta lista y elige el destino «- AEREO» antes de pulsar Registrar envíos.</p>
+            <ul id="lista-revision-aereos"></ul>
+            <p id="revision-excel-descargado" role="status" hidden>Excel descargado. Usa esta lista durante la revisión del lote en Shalom Pro.</p>
+          </section>
           <div class="export-fields">
             <div class="export-origin">
               <label class="field" for="origen">Agencia de origen</label>

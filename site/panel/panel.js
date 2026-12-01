@@ -92,7 +92,7 @@ let shipmentPackages;
 const hasPackage = order => Boolean(order.shalom_mercaderia && order.shalom_cantidad);
 const isReady = order => hasPackage(order) && !order.despachado_en;
 const isAerial = order => order.via_shalom === 'aereo';
-const isExportable = order => !isAerial(order) && isReady(order) && order.shalom_exportable === true;
+const isExportable = order => isReady(order) && order.shalom_exportable === true;
 const canPrepare = order => !order.despachado_en && !hasPackage(order);
 const orderStage = order => order.despachado_en ? 'enviado' : hasPackage(order) ? 'preparado' : 'recibido';
 const hasFilter = () => Boolean(search.value.trim() || regionFilter.value || channelFilter.value || modalityFilter.value || filterStage || filterDate.period);
@@ -192,15 +192,18 @@ function updateSelection() {
   sendBatch.hidden = !ready;
   sendBatch.disabled = loading;
   sendBatch.querySelector('span').textContent = `Marcar enviados (${ready})`;
-  const exportable = selection.filter(isExportable).length;
-  const aerial = selection.filter(order => isReady(order) && isAerial(order)).length;
-  const outsideTemplate = ready - exportable - aerial;
+  const eligible = selection.filter(isExportable);
+  const exportable = eligible.length;
+  const aerial = eligible.filter(isAerial).length;
+  const outsideTemplate = ready - exportable;
   exportButton.hidden = !exportable;
   exportButton.disabled = exporting || loading || !exportable;
   exportButton.querySelector('span').textContent = `Exportar Excel (${exportable})`;
   const note = byId('lote-excluido-excel');
   const messages = [];
-  if (aerial) messages.push(aerial === 1 ? '1 pedido aéreo queda fuera del Excel.' : `${aerial} pedidos aéreos quedan fuera del Excel.`);
+  if (aerial) messages.push(aerial === 1
+    ? '1 pedido aéreo se incluye en el Excel. Cambia su destino a «- AEREO» en Shalom Pro.'
+    : `${aerial} pedidos aéreos se incluyen en el Excel. Cambia sus destinos a «- AEREO» en Shalom Pro.`);
   if (outsideTemplate) messages.push(outsideTemplate === 1
     ? '1 pedido tiene un destino fuera del formato masivo.'
     : `${outsideTemplate} pedidos tienen destinos fuera del formato masivo.`);
@@ -534,7 +537,7 @@ function editOrder(order) {
   const aerial = isAerial(order);
   byId('pedido-modalidad').hidden = !aerial;
   byId('pedido-registro-aereo').hidden = sent || !aerial;
-  byId('pedido-destino-fuera-formato').hidden = sent || aerial || order.shalom_exportable;
+  byId('pedido-destino-fuera-formato').hidden = sent || order.shalom_exportable;
   const [first, ...others] = packagesOf(order);
   form.elements.mercaderia.value = first?.mercaderia || '';
   form.elements.cantidad.value = first?.cantidad ?? 1;
@@ -934,7 +937,7 @@ exportButton.addEventListener('click', () => {
     status('error-seleccion', `La selección necesita ${rowCount} filas. La plantilla admite ${catalog.maximo} por archivo.`, true);
     return;
   }
-  exportReview.open(batch, catalog.origenes, rowCount);
+  exportReview.open(batch, catalog, rowCount);
 });
 
 async function downloadReviewedExcel(batch) {
@@ -954,6 +957,7 @@ async function downloadReviewedExcel(batch) {
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
     status('estado-panel', pedidos.length === 1 ? 'Excel con 1 pedido descargado.' : `Excel con ${pedidos.length} pedidos descargado.`);
+    return pedidos;
   } catch (error) {
     if (error.status === 401) setLogin('La sesión venció. Vuelve a ingresar.');
     throw error;

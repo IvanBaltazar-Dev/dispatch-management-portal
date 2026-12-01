@@ -25,6 +25,7 @@ export function originPicker(input, menu, list, empty, normalize) {
     input.value = value;
     input.setCustomValidity('');
     close();
+    input.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
   function render() {

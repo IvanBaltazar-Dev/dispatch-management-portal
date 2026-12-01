@@ -1,4 +1,5 @@
 import { originPicker } from './origen-picker.js';
+import { shalomRows } from './shalom-export.js';
 
 const byId = id => document.getElementById(id);
 const normalize = text => text.toUpperCase().normalize('NFD').replace(/\p{M}/gu, '')
@@ -24,9 +25,50 @@ export function createShalomReview(download) {
   const cancel = byId('cancelar-revision-excel');
   const closeButton = byId('cerrar-revision-excel');
   const notice = byId('error-revision-excel');
+  const airSection = byId('revision-aereos');
+  const airTitle = byId('titulo-revision-aereos');
+  const airList = byId('lista-revision-aereos');
+  const downloaded = byId('revision-excel-descargado');
   const picker = originPicker(origin, byId('menu-origen'), byId('lista-origenes'), byId('sin-origenes'), normalizeOrigin);
-  let codes = [];
-  let agencies = [];
+  let orders = [];
+  let catalog;
+
+  function selectedOrigin() {
+    const agencies = catalog.origenes;
+    if (agencies.includes(origin.value)) return origin.value;
+    const matches = agencies.filter(name => normalize(name) === normalize(origin.value));
+    return matches.length === 1 ? matches[0] : '';
+  }
+
+  function showAirOrders() {
+    const airOrders = orders.filter(order => order.via_shalom === 'aereo');
+    airSection.hidden = !airOrders.length;
+    if (!airOrders.length) {
+      airList.replaceChildren();
+      return;
+    }
+    airTitle.textContent = airOrders.length === 1
+      ? '1 pedido para cambiar a Aéreo en Shalom Pro'
+      : `${airOrders.length} pedidos para cambiar a Aéreo en Shalom Pro`;
+    const positions = new Map(airOrders.map(order => [order.codigo, []]));
+    const agency = selectedOrigin();
+    if (agency) {
+      try {
+        shalomRows(orders, agency, catalog).forEach(({ order }, index) => positions.get(order.codigo)?.push(index + 2));
+      } catch { /* La descarga muestra el límite de la plantilla si no se puede ordenar el lote. */ }
+    }
+    airList.replaceChildren(...airOrders.map(order => {
+      const row = document.createElement('li');
+      const id = document.createElement('strong');
+      const destination = document.createElement('span');
+      const rows = positions.get(order.codigo);
+      const rowText = rows.length === 1 ? `Fila ${rows[0]}` : `Filas ${rows.join(', ')}`;
+      id.textContent = [rows.length && rowText, order.numero_pedido ?? order.codigo, order.nombre].filter(Boolean).join(' · ');
+      destination.textContent = `${order.shalom_destino} - AEREO`;
+      row.append(id, destination);
+      return row;
+    }));
+  }
 
   function showError(message = '') {
     notice.textContent = message;
@@ -47,6 +89,11 @@ export function createShalomReview(download) {
   form.addEventListener('input', event => {
     event.target.setCustomValidity('');
     showError();
+    downloaded.hidden = true;
+  });
+  for (const event of ['input', 'change']) origin.addEventListener(event, () => {
+    downloaded.hidden = true;
+    showAirOrders();
   });
   dni.addEventListener('paste', event => {
     const pasted = event.clipboardData?.getData('text');
@@ -65,10 +112,9 @@ export function createShalomReview(download) {
 
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    if (submit.disabled || !codes.length) return;
+    if (submit.disabled || !orders.length) return;
     showError();
-    const matching = agencies.filter(name => normalize(name) === normalize(origin.value));
-    const agency = agencies.includes(origin.value) ? origin.value : matching.length === 1 ? matching[0] : '';
+    const agency = selectedOrigin();
     if (!agency) return invalid(origin, 'Selecciona una agencia de origen de la lista.');
     const number = nationalPhone(phone.value);
     if (!number) return invalid(phone, 'Ingresa un teléfono peruano válido.');
@@ -83,8 +129,15 @@ export function createShalomReview(download) {
     picker.close();
     setBusy(true);
     try {
-      await download({ origen: agency, telefono: number, documento: document, grr: guide, pedidos: codes });
-      dialog.close();
+      shalomRows(orders, agency, catalog);
+      const exported = await download({ origen: agency, telefono: number, documento: document, grr: guide, pedidos: orders.map(order => order.codigo) });
+      orders = exported;
+      showAirOrders();
+      if (airSection.hidden) dialog.close();
+      else {
+        downloaded.hidden = false;
+        airTitle.focus();
+      }
     } catch (error) {
       if (dialog.open) showError(error.message || 'Vuelve a intentar la descarga.');
     } finally {
@@ -93,9 +146,10 @@ export function createShalomReview(download) {
   });
 
   return {
-    open(orders, origins, rowCount) {
-      codes = orders.map(order => order.codigo);
-      agencies = origins;
+    open(batch, shipmentCatalog, rowCount) {
+      orders = batch;
+      catalog = shipmentCatalog;
+      const agencies = catalog.origenes;
       picker.setOptions(agencies);
       form.reset();
       origin.value = agencies.includes(defaultOrigin) ? defaultOrigin : '';
@@ -104,8 +158,10 @@ export function createShalomReview(download) {
         const preferredPhone = localStorage.getItem(phoneKey) ?? '';
         if (nationalPhone(preferredPhone)) phone.value = preferredPhone;
       } catch { /* Se conservan los valores del formulario. */ }
-      const count = codes.length === 1 ? '1 pedido seleccionado' : `${codes.length} pedidos seleccionados`;
-      byId('resumen-revision-excel').textContent = rowCount === codes.length ? count : `${count} · ${rowCount} filas en el Excel`;
+      const count = orders.length === 1 ? '1 pedido seleccionado' : `${orders.length} pedidos seleccionados`;
+      byId('resumen-revision-excel').textContent = rowCount === orders.length ? count : `${count} · ${rowCount} filas en el Excel`;
+      downloaded.hidden = true;
+      showAirOrders();
       showError();
       setBusy(false);
       dialog.showModal();

@@ -116,7 +116,7 @@ async function panelCatalog(env, pageUrl) {
   }
 
   const destinationFor = order => branches.get(order.departamento)?.get(normalizeAgency(order.agencia));
-  const canExport = order => order.via_shalom === 'terrestre' && Boolean(destinationFor(order));
+  const canExport = order => Boolean(destinationFor(order));
 
   return {
     origenes,
@@ -598,10 +598,7 @@ async function saveOwnerExport(request, env, url) {
     SELECT codigo, agencia, departamento, via_shalom, shalom_bultos FROM pedidos_despacho
     WHERE codigo IN (SELECT value FROM json_each(?)) AND estado = 'preparado'
   `).bind(JSON.stringify(codes)).all();
-  if (selectedOrders.some(order => order.via_shalom === 'aereo')) {
-    return json({ error: 'La plantilla de Excel no incluye destinos aéreos. Selecciona el destino aéreo en el registro web de Shalom Pro.' }, 409);
-  }
-  const exportConflict = () => json({ error: 'El Excel admite pedidos terrestres preparados cuyo destino figura en la plantilla de Shalom Pro.' }, 409);
+  const exportConflict = () => json({ error: 'El Excel admite pedidos preparados cuyo destino figura en la plantilla de Shalom Pro.' }, 409);
   if (selectedOrders.length !== codes.length || !selectedOrders.every(catalog.canExport)) return exportConflict();
   const rowCount = selectedOrders.reduce((count, order) => count + (JSON.parse(order.shalom_bultos)?.length || 1), 0);
   if (rowCount > catalog.maximo) return json({ error: `El Excel admite hasta ${catalog.maximo} filas por archivo.` }, 422);
@@ -610,7 +607,7 @@ async function saveOwnerExport(request, env, url) {
   const { results } = await env.DB.prepare(`
     WITH disponibles AS MATERIALIZED (
       SELECT codigo, coalesce(nullif(json_array_length(shalom_bultos), 0), 1) AS filas FROM pedidos_despacho
-      WHERE codigo IN (SELECT value FROM json_each(?)) AND estado = 'preparado' AND via_shalom = 'terrestre'
+      WHERE codigo IN (SELECT value FROM json_each(?)) AND estado = 'preparado'
     )
     UPDATE pedidos_despacho SET shalom_contacto_doc = ?, shalom_contacto_telefono = ?, shalom_grr = ?
     WHERE codigo IN (SELECT codigo FROM disponibles) AND (SELECT count(*) FROM disponibles) = ?

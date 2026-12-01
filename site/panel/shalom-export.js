@@ -33,10 +33,7 @@ function writeNumber(sheet, cell, value, replaceFormula = false) {
   if (!cachedValue.parentNode) cell.append(cachedValue);
 }
 
-export async function exportShalom(pedidos, origen, catalogo) {
-  if (pedidos.some(order => order.via_shalom === 'aereo')) {
-    throw new Error('La plantilla de Excel no incluye destinos aéreos. Selecciona el destino aéreo en el registro web de Shalom Pro.');
-  }
+export function shalomRows(pedidos, origen, catalogo) {
   const lines = pedidos.flatMap(order => packagesOf(order).map(bundle => ({ order, bundle })));
   if (!lines.length || !catalogo.origenes.includes(origen)) {
     throw new Error('Revisa el origen y los pedidos seleccionados.');
@@ -49,7 +46,11 @@ export async function exportShalom(pedidos, origen, catalogo) {
     throw new Error(`La plantilla admite ${catalogo.primerasFilas} filas por archivo para esas agencias. Divide la selección en lotes.`);
   }
   // Las primeras filas tienen acceso a todas las agencias del catálogo de Shalom.
-  const batch = [...expanded, ...lines.filter(line => !needsExpandedList(line))];
+  return [...expanded, ...lines.filter(line => !needsExpandedList(line))];
+}
+
+export async function exportShalom(pedidos, origen, catalogo) {
+  const batch = shalomRows(pedidos, origen, catalogo);
   const response = await fetch('/panel/shalom-base.xlsx', { cache: 'no-cache' });
   if (!response.ok) throw new Error('No se pudo abrir la plantilla de Shalom Pro.');
   const zip = await window.JSZip.loadAsync(await response.arrayBuffer());
