@@ -62,7 +62,7 @@ export function createShalomReview(download) {
       const id = document.createElement('strong');
       const destination = document.createElement('span');
       const rows = positions.get(order.codigo);
-      const rowText = rows.length === 1 ? `Fila ${rows[0]}` : `Filas ${rows.join(', ')}`;
+      const rowText = rows.length === 1 ? `Fila ${rows[0]} del Excel` : `Filas ${rows.join(', ')} del Excel`;
       id.textContent = [rows.length && rowText, order.numero_pedido ?? order.codigo, order.nombre].filter(Boolean).join(' · ');
       destination.textContent = `${order.shalom_destino} - AEREO`;
       row.append(id, destination);
