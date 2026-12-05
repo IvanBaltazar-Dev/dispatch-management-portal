@@ -7,6 +7,7 @@ import panel from '../site/_worker.js';
 import { processNotices } from './worker.mjs';
 
 const origin = 'https://yiwu.test';
+const declarations = ['DOCUMENTOS (USO PERSONAL)', 'ROPA (USO PERSONAL)'];
 const testPhone = '900000000';
 const token = createHash('sha256').update('test session').digest('base64url');
 const verifier = createHash('sha256').update('test password').digest('base64url');
@@ -44,7 +45,7 @@ function testEnv(t, beforeMigration = '', beforeSecurityMigration = '') {
     DB: db,
     ASSETS: { fetch: url => new URL(url).pathname.endsWith('.js')
       ? new Response('window.yiwuShalomAgencies = {"Lima":[["LIMA","Av. Prueba","LIMA"]]};')
-      : Response.json({ origenes: ['LIMA'], destinos: ['LIMA'], mercaderias: ['CAJA'], maximo: 100 }) },
+      : Response.json({ origenes: ['LIMA'], destinos: ['LIMA'], mercaderias: ['CAJA'], declaraciones: declarations, maximo: 100 }) },
     YIWU_OWNER_PASSWORD_HASH: verifier,
     WA_SHIPMENT_ACCESS_TOKEN: 'test-token',
     WA_SHIPMENT_PHONE_NUMBER_ID: '1234',
@@ -83,7 +84,7 @@ async function createOrder(env, data = {}, headers = {}) {
 }
 
 async function prepare(env, codigo) {
-  await request(env, '/api/panel/pedidos', 'PATCH', { codigo, mercaderia: 'CAJA', cantidad: 1 });
+  await request(env, '/api/panel/pedidos', 'PATCH', { codigo, mercaderia: 'CAJA', cantidad: 1, declaracion: declarations[0] });
 }
 
 test('valida las agencias aéreas y respeta la modalidad del pedido pagado de Jumpseller', async t => {
@@ -93,11 +94,11 @@ test('valida las agencias aéreas y respeta la modalidad del pedido pagado de Ju
   const file = file => readFileSync(new URL('../site/' + file, import.meta.url), 'utf8');
   const source = file('yiwu-agencias-shalom.js');
   const directory = JSON.parse(source.slice(source.indexOf('{'), source.lastIndexOf('}') + 1));
-  assert.equal(Object.values(directory).flat().filter(([, , , details]) => details?.aereo).length, 253);
+  assert.equal(Object.values(directory).flat().filter(([, , , details]) => details?.aereo).length, 254);
   const [, address, proName] = directory[department].find(([name]) => name === agency);
   const destinos = ['PILCOMAYO'];
   env.ASSETS = { fetch: url => new Response(new URL(url).pathname.startsWith('/panel/')
-    ? JSON.stringify({ origenes: ['LIMA'], destinos, mercaderias: ['CAJA'], maximo: 100 })
+    ? JSON.stringify({ origenes: ['LIMA'], destinos, mercaderias: ['CAJA'], declaraciones: declarations, maximo: 100 })
     : source) };
   const details = { agencia: agency, departamento: department, direccion: address };
   await request(env, '/api/pedidos', 'POST', orderData(details), 422);
@@ -158,15 +159,15 @@ test('exporta pedidos terrestres y aéreos con su destino base y conserva su mod
   const source = read('yiwu-agencias-shalom.js');
   const directory = JSON.parse(source.slice(source.indexOf('{'), source.lastIndexOf('}') + 1));
   const catalog = JSON.parse(read('panel/shalom-catalogo.json'));
-  assert.equal(new Set(catalog.destinos).size, 503);
+  assert.equal(new Set(catalog.destinos).size, 507);
   assert.equal(catalog.maximo, 50);
   env.ASSETS = { fetch: url => new Response(new URL(url).pathname.endsWith('.js') ? source : JSON.stringify(catalog)) };
 
-  async function register(departamento, agencyName, via_shalom) {
+  async function register(departamento, agencyName, via_shalom, headers) {
     const [agencia, direccion] = directory[departamento].find(([, , label]) => label === agencyName);
-    const codigo = await createOrder(env, { agencia, departamento, direccion, via_shalom });
+    const codigo = await createOrder(env, { agencia, departamento, direccion, via_shalom }, headers);
     const { pedido } = await request(env, '/api/panel/pedidos', 'PATCH',
-      { codigo, mercaderia: 'PAQUETE XXS', cantidad: 1 });
+      { codigo, mercaderia: 'PAQUETE XXS', cantidad: 1, declaracion: declarations[0] });
     assert.equal(pedido.shalom_destino, agencyName);
     return pedido;
   }
@@ -184,7 +185,16 @@ test('exporta pedidos terrestres y aéreos con su destino base y conserva su mod
   await request(env, '/api/pedidos', 'POST', orderData({
     agencia: huayruropata.agencia, departamento: huayruropata.departamento, direccion: huayruropata.direccion, via_shalom: 'aereo',
   }), 422);
-  const retired = { agencia: 'Av Raul Mata La Cruz- Dos Grifos', departamento: 'Piura', direccion: 'Agencia anterior' };
+  const newAgenciesHeaders = { 'CF-Connecting-IP': '192.0.2.11' };
+  const reopened = await register('Piura', 'AV RAUL MATA LA CRUZ- DOS GRIFOS', 'terrestre', newAgenciesHeaders);
+  assert.equal(reopened.shalom_exportable, true);
+  const dosGrifosAir = await register('Piura', 'AV RAUL MATA LA CRUZ- DOS GRIFOS', 'aereo', newAgenciesHeaders);
+  assert.equal(dosGrifosAir.via_shalom, 'aereo');
+  assert.equal(dosGrifosAir.shalom_exportable, true);
+  for (const [department, agency] of [['Lima', 'AV EL FERROCARRIL STA ANITA'], ['Lambayeque', 'MOCHUMI'], ['Áncash', 'PALMIRA']]) {
+    assert.equal((await register(department, agency, 'terrestre', newAgenciesHeaders)).shalom_exportable, true);
+  }
+  const retired = { agencia: 'El Ingenio', departamento: 'Ica', direccion: 'Agencia anterior' };
   await request(env, '/api/pedidos', 'POST', orderData(retired), 422);
   const { codigo: retiredCode } = database.prepare(`
     INSERT INTO pedidos_despacho (solicitud, agencia, departamento, direccion, nombre, dni, celular, busqueda, shalom_mercaderia, shalom_cantidad)
@@ -222,10 +232,16 @@ test('exporta pedidos terrestres y aéreos con su destino base y conserva su mod
   const exportBatch = (pedidos, expected = 200) => request(env, '/api/panel/exportacion', 'PATCH',
     { pedidos, origen: 'JR. LUNA PIZARRO', documento: '00000001', telefono: '900000000' }, expected);
   await exportBatch([excel.codigo, retiredCode], 409);
+  assert.match((await exportBatch([excel.codigo, previousCode], 409)).error, /declaración jurada/);
   assert.equal(database.prepare('SELECT count(*) AS total FROM pedidos_despacho WHERE shalom_contacto_doc IS NOT NULL').get().total, 0);
   const [airOnly] = (await exportBatch([aerial.codigo])).pedidos;
   assert.equal(airOnly.via_shalom, 'aereo');
   assert.equal(airOnly.shalom_destino, groundAtSameAgency.shalom_destino);
+  const previousOrder = groundOrders.pedidos.find(order => order.codigo === previousCode);
+  await request(env, '/api/panel/pedidos', 'PATCH', {
+    codigo: previousCode, mercaderia: 'PAQUETE XXS', cantidad: 1, declaracion: declarations[1],
+    version: previousOrder.preparacion_version,
+  });
   const eligible = [excel.codigo, aerial.codigo, previousCode, groundAtSameAgency.codigo, huayruropata.codigo];
   const exported = (await exportBatch(eligible)).pedidos;
   assert.deepEqual(exported.map(({ codigo }) => codigo), eligible);
@@ -237,6 +253,26 @@ test('exporta pedidos terrestres y aéreos con su destino base y conserva su mod
   assert.equal(updated.pedidos.filter(order => order.despachado_en).length, 2);
   assert.deepEqual(updated.conflictos, []);
   await exportBatch([aerial.codigo], 409);
+});
+
+test('guarda declaraciones por grupo, edita un lote y detecta preparaciones desactualizadas', async t => {
+  const { env } = testEnv(t);
+  const codigo = await createOrder(env);
+  const base = { mercaderia: 'CAJA', cantidad: 1 };
+  const rejected = await request(env, '/api/panel/pedidos', 'PATCH', { codigo, ...base }, 422);
+  assert.match(rejected.error, /declaración jurada/);
+  const bultos = declarations.map(declaracion => ({ ...base, declaracion }));
+  const { pedido } = await request(env, '/api/panel/pedidos', 'PATCH', { codigo, bultos: [...bultos, bultos[0]] });
+  assert.deepEqual(pedido.shalom_bultos.map(({ declaracion, cantidad }) => [declaracion, cantidad]),
+    [[declarations[0], 2], [declarations[1], 1]]);
+  const edit = { codigo, version: pedido.preparacion_version, bultos: [bultos[1]] };
+  const saveBatch = item => request(env, '/api/panel/lote', 'PATCH', { accion: 'preparar', pedidos: [item] });
+  const saved = await saveBatch(edit);
+  assert.deepEqual(saved.conflictos, []);
+  assert.equal(saved.pedidos[0].shalom_bultos[0].declaracion, declarations[1]);
+  assert.deepEqual((await saveBatch(edit)).conflictos, []);
+  assert.deepEqual((await saveBatch({ ...edit, bultos: [bultos[0]] })).conflictos, [codigo]);
+  await request(env, '/api/panel/pedidos', 'PATCH', { ...edit, bultos: [bultos[0]] }, 409);
 });
 
 test('recibe un envío pagado de Jumpseller una sola vez y muestra el número del carrito', async t => {
@@ -251,7 +287,7 @@ test('recibe un envío pagado de Jumpseller una sola vez y muestra el número de
   env.ASSETS = {
     fetch: async url => new URL(url).pathname.endsWith('.js')
       ? new Response('window.yiwuShalomAgencies = ' + JSON.stringify({ 'La Libertad': [[agency, address, 'PACASMAYO LAS PALMERAS']] }) + ';')
-      : Response.json({ origenes: ['LIMA'], destinos: ['PACASMAYO LAS PALMERAS'], mercaderias: ['CAJA'], maximo: 100 }),
+      : Response.json({ origenes: ['LIMA'], destinos: ['PACASMAYO LAS PALMERAS'], mercaderias: ['CAJA'], declaraciones: declarations, maximo: 100 }),
   };
   const order = {
     id: 1041,
@@ -521,7 +557,7 @@ test('procesa un lote de cien pedidos en varias ejecuciones sin repetir avisos',
   for (let index = 0; index < 100; index++) {
     const codigo = await createOrder(env, { notificar_whatsapp: true },
       { 'CF-Connecting-IP': `192.0.2.${Math.floor(index / 10) + 1}` });
-    pedidos.push({ codigo, mercaderia: 'CAJA', cantidad: 1 });
+    pedidos.push({ codigo, mercaderia: 'CAJA', cantidad: 1, declaracion: declarations[0] });
   }
   await request(env, '/api/panel/lote', 'PATCH', { accion: 'preparar', pedidos });
   const { conflictos } = await request(env, '/api/panel/lote', 'PATCH', { accion: 'enviar', pedidos });

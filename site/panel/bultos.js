@@ -1,4 +1,5 @@
 import { createPackagePreview } from './paquete-3d.js';
+import { declarationForEditing } from './preparacion.js';
 
 const format = new Intl.NumberFormat('es-PE', { maximumFractionDigits: 2 });
 const previews = new WeakMap();
@@ -12,15 +13,16 @@ const observer = new IntersectionObserver(changes => {
   }
 });
 
-export function packagesOf(order) {
-  if (order.shalom_bultos?.length) return order.shalom_bultos;
-  return order.shalom_mercaderia && order.shalom_cantidad
-    ? [{ mercaderia: order.shalom_mercaderia, cantidad: order.shalom_cantidad, medidas: order.shalom_medidas }]
-    : [];
-}
-
 export function showPackageMeasures(values) {
   return values.map((value, index) => index < 3 ? Number((value * 100).toFixed(8)) : value);
+}
+
+export function fillEmptyMeasures(inputs, source) {
+  if (!source) return;
+  showPackageMeasures(source).forEach((value, index) => {
+    const input = inputs[index];
+    if (input.value === '' && !input.validity.badInput) input.value = value;
+  });
 }
 
 function appendPreview(line, catalog) {
@@ -67,6 +69,10 @@ export function createPackageList(host, catalog, reference) {
       summary.className = 'package-line package-readonly';
       const description = document.createElement('p');
       description.textContent = `${bundle.mercaderia} · ${bundle.cantidad} ${bundle.cantidad === 1 ? 'bulto' : 'bultos'}`;
+      const declaration = document.createElement('small');
+      declaration.className = 'readonly-declaration';
+      declaration.textContent = bundle.declaracion || 'Declaración jurada pendiente';
+      description.append(declaration);
       summary.append(description);
       const preview = appendPreview(summary, catalog);
       host.append(summary);
@@ -76,16 +82,19 @@ export function createPackageList(host, catalog, reference) {
     }
 
     const line = template.content.firstElementChild.cloneNode(true);
-    const type = line.querySelector('select');
+    const type = line.querySelector('[name=mercaderia]');
+    const declaration = line.querySelector('[name=declaracion]');
     const quantity = line.querySelector('[name=cantidad]');
     const custom = line.querySelector('.batch-custom');
     const dimensions = [...custom.querySelectorAll('input')];
     const toggle = line.querySelector('.batch-measure-toggle');
     const remove = line.querySelector('.remove-package');
-    line.querySelector('legend').textContent = `Tamaño y bultos · ${reference}`;
+    line.querySelector('legend').textContent = `Bultos de ${reference}`;
     for (const field of line.querySelectorAll('[name]')) field.removeAttribute('name');
     type.append(...catalog.mercaderias.map(value => new Option(value, value)));
     type.value = bundle.mercaderia ?? '';
+    declaration.append(...catalog.declaraciones.map(value => new Option(value, value)));
+    declaration.value = declarationForEditing(catalog, bundle);
     quantity.value = bundle.cantidad ?? 1;
     const preview = appendPreview(line, catalog);
 
@@ -93,19 +102,21 @@ export function createPackageList(host, catalog, reference) {
       mercaderia: type.value,
       cantidad: quantity.valueAsNumber,
       medidas: custom.hidden ? null : dimensions.map((input, index) => input.valueAsNumber / (index < 3 ? 100 : 1)),
+      declaracion: declaration.value,
     });
     const update = () => preview.update(read());
+    function updateType() {
+      if (!custom.hidden) fillEmptyMeasures(dimensions, catalog.medidas[type.value]);
+      update();
+    }
     function toggleMeasures(enabled, source = catalog.medidas[type.value]) {
       custom.hidden = !enabled;
       toggle.setAttribute('aria-expanded', String(enabled));
-      const defaults = source ? showPackageMeasures(source) : [];
-      dimensions.forEach((input, index) => {
-        input.disabled = !enabled;
-        if (enabled && !input.value && defaults[index] !== undefined) input.value = defaults[index];
-      });
+      dimensions.forEach(input => { input.disabled = !enabled; });
+      if (enabled) fillEmptyMeasures(dimensions, source);
       update();
     }
-    const entry = { line, type, preview, read, update };
+    const entry = { line, type, declaration, preview, read, updateType };
     remove.hidden = !removable;
     remove.addEventListener('click', () => {
       const index = entries.indexOf(entry);
@@ -115,8 +126,8 @@ export function createPackageList(host, catalog, reference) {
       line.remove();
     });
     toggle.addEventListener('click', () => toggleMeasures(custom.hidden));
+    type.addEventListener('change', updateType);
     line.addEventListener('input', update);
-    line.addEventListener('change', update);
     entries.push(entry);
     host.append(line);
     toggleMeasures(Boolean(bundle.medidas), bundle.medidas ?? undefined);
@@ -126,11 +137,15 @@ export function createPackageList(host, catalog, reference) {
   return {
     add,
     read: () => entries.map(entry => entry.read()),
+    setDeclaration(value) {
+      for (const entry of entries) entry.declaration.value = value;
+      return entries.length;
+    },
     setFirstType(type) {
       const first = entries[0];
       if (!first?.type) return;
       first.type.value = type;
-      first.update();
+      first.updateType();
     },
     dispose() {
       for (const { line, preview } of entries) {

@@ -1,3 +1,5 @@
+import { hasDeclarations } from './panel/preparacion.js';
+
 const maxBodyBytes = 4096;
 const maxBatchBytes = 131072;
 const maxExportBytes = 98304;
@@ -31,6 +33,9 @@ const orderPageSizes = ['25', '50', '100'];
 const orderStages = ['recibido', 'preparado', 'enviado'];
 const orderPeriods = ['hoy', 'ayer', 'rango'];
 const normalizeAgency = name => name.toUpperCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^A-Z0-9]+/g, ' ').trim();
+const preparationVersion = order => JSON.stringify([
+  order.shalom_mercaderia, order.shalom_cantidad, order.shalom_medidas, order.shalom_bultos,
+]);
 
 function json(body, status = 200, headers = {}) {
   return Response.json(body, { status, headers: { ...headers, 'Cache-Control': 'no-store' } });
@@ -103,7 +108,7 @@ async function registrationBranch(env, pageUrl, order) {
 }
 
 async function panelCatalog(env, pageUrl) {
-  const { directory, excel: { origenes, mercaderias, maximo }, excelDestinations } = await shipmentCatalog(env, pageUrl);
+  const { directory, excel: { origenes, mercaderias, declaraciones, maximo }, excelDestinations } = await shipmentCatalog(env, pageUrl);
   const branches = new Map();
   for (const [department, entries] of Object.entries(directory)) {
     const labels = new Map();
@@ -121,6 +126,7 @@ async function panelCatalog(env, pageUrl) {
   return {
     origenes,
     mercaderias,
+    declaraciones,
     canExport,
     maximo,
     departamentos: [...branches.keys()],
@@ -140,6 +146,7 @@ async function panelCatalog(env, pageUrl) {
         shalom_ubicacion: branch?.place ?? order.departamento,
         // RETURNING puede leer la fila antes de que el trigger cree el aviso.
         aviso_whatsapp: order.aviso_whatsapp ?? (scheduledNotice ? 'pendiente' : null),
+        preparacion_version: preparationVersion(order),
         shalom_medidas: JSON.parse(order.shalom_medidas),
         shalom_bultos: JSON.parse(order.shalom_bultos),
       };
@@ -428,7 +435,7 @@ function storedPackages(fields) {
     shalom_mercaderia: fields.shalom_mercaderia,
     shalom_cantidad: fields.shalom_cantidad,
     shalom_medidas: fields.shalom_medidas === null ? null : JSON.stringify(fields.shalom_medidas),
-    shalom_bultos: fields.shalom_bultos === null ? null : JSON.stringify(fields.shalom_bultos),
+    shalom_bultos: JSON.stringify(fields.shalom_bultos),
   };
 }
 
@@ -440,9 +447,11 @@ function preparationFields(body, catalog) {
   const groups = new Map();
   for (const bundle of packages) {
     const type = bundle?.mercaderia;
+    const declaration = bundle?.declaracion;
     const quantity = bundle?.cantidad;
     const measures = bundle?.medidas ?? null;
     if (!catalog.mercaderias.includes(type)) return { error: 'Selecciona un tamaño de Shalom para cada grupo.' };
+    if (!catalog.declaraciones.includes(declaration)) return { error: 'Selecciona una declaración jurada para cada grupo.' };
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 2147483647) {
       return { error: 'Ingresa una cantidad entera de bultos mayor que cero.' };
     }
@@ -450,10 +459,10 @@ function preparationFields(body, catalog) {
         measures.slice(0, 3).some(value => value <= 0) || measures[3] < 0)) {
       return { error: 'Revisa el alto, el ancho, el largo y el peso del paquete.' };
     }
-    const key = JSON.stringify([type, measures]);
+    const key = JSON.stringify([type, measures, declaration]);
     const total = (groups.get(key)?.cantidad ?? 0) + quantity;
     if (total > 2147483647) return { error: 'La cantidad total de bultos para ese tamaño es demasiado alta.' };
-    groups.set(key, { mercaderia: type, cantidad: total, medidas: measures });
+    groups.set(key, { mercaderia: type, cantidad: total, medidas: measures, declaracion: declaration });
   }
   const bundles = [...groups.values()];
   const [first] = bundles;
@@ -461,7 +470,7 @@ function preparationFields(body, catalog) {
     shalom_mercaderia: first.mercaderia,
     shalom_cantidad: first.cantidad,
     shalom_medidas: first.medidas,
-    shalom_bultos: bundles.length > 1 ? bundles : null,
+    shalom_bultos: bundles,
   } };
 }
 
@@ -474,11 +483,11 @@ async function prepareOwnerOrder(request, env, url) {
   if (error) return json({ error }, 422);
 
   const { shalom_mercaderia, shalom_cantidad, shalom_medidas, shalom_bultos } = storedPackages(fields);
-  const pedido = await env.DB.prepare(`
-    UPDATE pedidos_despacho SET shalom_mercaderia = ?, shalom_cantidad = ?, shalom_medidas = ?, shalom_bultos = ?
-    WHERE codigo = ? AND despachado_en IS NULL RETURNING ${orderColumns}
-  `).bind(shalom_mercaderia, shalom_cantidad, shalom_medidas, shalom_bultos, codigo).first();
-  return pedido ? json({ pedido: catalog.withDestination(pedido) }) : json({ error: 'El pedido ya fue enviado o no está disponible.' }, 409);
+  const [pedido] = await prepareOrders(env.DB, [
+    [codigo, shalom_mercaderia, shalom_cantidad, shalom_medidas, shalom_bultos, body.version ?? null],
+  ]);
+  return pedido ? json({ pedido: catalog.withDestination(pedido) }) :
+    json({ error: 'El pedido cambió. Actualiza el listado y vuelve a intentarlo.' }, 409);
 }
 
 async function confirmOwnerShipment(request, env, url) {
@@ -525,14 +534,15 @@ async function shipOrders(db, orders, prepareWhatsApp = false) {
 
 async function prepareOrders(db, changes) {
   const { results } = await db.prepare(`
-    WITH datos(codigo_lote, tipo, cantidad, medidas, bultos) AS (
-      SELECT value ->> 0, value ->> 1, value ->> 2, value ->> 3, value ->> 4 FROM json_each(?)
+    WITH datos(codigo_lote, tipo, cantidad, medidas, bultos, version) AS (
+      SELECT value ->> 0, value ->> 1, value ->> 2, value ->> 3, value ->> 4, value ->> 5 FROM json_each(?)
     )
     UPDATE pedidos_despacho
     SET shalom_mercaderia = datos.tipo, shalom_cantidad = datos.cantidad,
       shalom_medidas = datos.medidas, shalom_bultos = datos.bultos
     FROM datos WHERE codigo = datos.codigo_lote AND despachado_en IS NULL
-      AND (shalom_mercaderia IS NULL OR shalom_cantidad IS NULL OR (
+      AND (json_array(shalom_mercaderia, shalom_cantidad, shalom_medidas, shalom_bultos) = datos.version
+        OR (datos.version IS NULL AND (shalom_mercaderia IS NULL OR shalom_cantidad IS NULL)) OR (
         shalom_mercaderia = datos.tipo AND shalom_cantidad = datos.cantidad
         AND shalom_medidas IS datos.medidas AND shalom_bultos IS datos.bultos
       ))
@@ -562,7 +572,7 @@ async function updateOwnerBatch(request, env, url) {
       const { fields, error } = preparationFields(item, catalog);
       if (error) return json({ error: `${item.codigo}. ${error}` }, 422);
       const { shalom_mercaderia, shalom_cantidad, shalom_medidas, shalom_bultos } = storedPackages(fields);
-      changes.push([item.codigo, shalom_mercaderia, shalom_cantidad, shalom_medidas, shalom_bultos]);
+      changes.push([item.codigo, shalom_mercaderia, shalom_cantidad, shalom_medidas, shalom_bultos, item.version ?? null]);
     }
     rows = await prepareOrders(env.DB, changes);
   }
@@ -600,20 +610,25 @@ async function saveOwnerExport(request, env, url) {
   `).bind(JSON.stringify(codes)).all();
   const exportConflict = () => json({ error: 'El Excel admite pedidos preparados cuyo destino figura en la plantilla de Shalom Pro.' }, 409);
   if (selectedOrders.length !== codes.length || !selectedOrders.every(catalog.canExport)) return exportConflict();
-  const rowCount = selectedOrders.reduce((count, order) => count + (JSON.parse(order.shalom_bultos)?.length || 1), 0);
+  const prepared = selectedOrders.map(order => ({ codigo: order.codigo, shalom_bultos: JSON.parse(order.shalom_bultos) }));
+  const incomplete = prepared.find(order => !hasDeclarations(order, catalog));
+  if (incomplete) return json({ error: `Completa la declaración jurada del pedido ${incomplete.codigo}.` }, 409);
+  const rowCount = prepared.reduce((count, order) => count + order.shalom_bultos.length, 0);
   if (rowCount > catalog.maximo) return json({ error: `El Excel admite hasta ${catalog.maximo} filas por archivo.` }, 422);
 
-  // La agencia y la modalidad se fijan al registrar el pedido. El lote solo actualiza pedidos que siguen preparados.
+  const snapshot = selectedOrders.map(order => [order.codigo, order.shalom_bultos]);
+  // El lote actualiza solo si sus declaraciones y bultos siguen siendo los revisados.
   const { results } = await env.DB.prepare(`
     WITH disponibles AS MATERIALIZED (
-      SELECT codigo, coalesce(nullif(json_array_length(shalom_bultos), 0), 1) AS filas FROM pedidos_despacho
-      WHERE codigo IN (SELECT value FROM json_each(?)) AND estado = 'preparado'
+      SELECT pedido.codigo
+      FROM pedidos_despacho AS pedido JOIN json_each(?) AS fila
+        ON pedido.codigo = (fila.value ->> 0) AND pedido.shalom_bultos = (fila.value ->> 1)
+      WHERE estado = 'preparado'
     )
     UPDATE pedidos_despacho SET shalom_contacto_doc = ?, shalom_contacto_telefono = ?, shalom_grr = ?
     WHERE codigo IN (SELECT codigo FROM disponibles) AND (SELECT count(*) FROM disponibles) = ?
-      AND (SELECT sum(filas) FROM disponibles) <= ?
     RETURNING ${orderColumns}
-  `).bind(JSON.stringify(codes), dni, phone, grr || null, codes.length, catalog.maximo).all();
+  `).bind(JSON.stringify(snapshot), dni, phone, grr || null, codes.length).all();
   if (results.length !== codes.length) return exportConflict();
   const rows = new Map(results.map(order => [order.codigo, catalog.withDestination(order)]));
   return json({ pedidos: codes.map(code => rows.get(code)) });

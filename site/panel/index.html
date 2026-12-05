@@ -151,10 +151,13 @@
       <footer class="site-credit">Desarrollado por <a href="https://sivansolutions.com/" target="_blank" rel="noopener noreferrer">Sivan Solutions</a></footer>
     </section>
 
-    <dialog id="preparacion" aria-labelledby="titulo-preparacion">
+    <dialog id="preparacion" data-vista="preparar" aria-labelledby="titulo-preparacion">
       <form id="datos-envio" class="editor">
         <header class="editor-header">
-          <div><p id="pedido-codigo" class="order-reference"></p><h2 id="titulo-preparacion">Preparar bulto</h2></div>
+          <div class="editor-copy">
+            <p id="pedido-codigo" class="order-reference"></p>
+            <h2 id="titulo-preparacion">Preparar bulto</h2>
+          </div>
           <div id="pedido-estado" class="editor-stage"></div>
           <button id="cerrar-preparacion" type="button" class="icon-button close-button" aria-label="Cerrar preparación"><i class="icon close-icon" aria-hidden="true"></i></button>
         </header>
@@ -166,54 +169,73 @@
               <dd id="pedido-documento" class="detail-secondary"></dd>
             </div>
             <div>
-              <dt><span class="order-detail-icon" aria-hidden="true"><i class="icon pin-icon"></i></span>Agencia elegida por el cliente</dt>
+              <dt><span class="order-detail-icon" aria-hidden="true"><i class="icon pin-icon"></i></span>Agencia de destino <span id="pedido-modalidad" class="order-modality" hidden>Aéreo</span></dt>
               <dd id="pedido-agencia"></dd>
-              <dd id="pedido-direccion" class="detail-secondary"></dd>
-              <dd id="pedido-modalidad" class="order-modality" hidden>Aéreo</dd>
+              <dd class="detail-secondary">
+                <details id="pedido-direccion-desplegable" class="order-address" open>
+                  <summary>Dirección de la agencia</summary>
+                  <p id="pedido-direccion"></p>
+                </details>
+              </dd>
             </div>
           </dl>
-          <p id="pedido-registro-aereo" class="notice notice-aerial" hidden>En Registro Masivo de Shalom Pro, abre el lápiz de la fila y elige la variante «- AEREO» antes de registrar el envío. En Registro Individual, elige esa variante directamente.</p>
+          <p id="pedido-registro-aereo" class="notice notice-aerial" hidden>En Shalom Pro, elige el destino «- AEREO».</p>
           <p id="pedido-destino-fuera-formato" class="notice" hidden>La agencia de este pedido quedó fuera del formato masivo. Verifica el destino antes de despachar.</p>
 
           <div class="package-grid">
             <section class="package-fields" aria-labelledby="titulo-medidas">
-              <h3 id="titulo-medidas">Mercadería</h3>
-              <fieldset id="modo-medidas" class="measure-mode">
-                <legend class="sr-only">Modo de medidas</legend>
-                <label><input type="radio" name="modo" value="estandar" checked><span>Estándar</span></label>
-                <label><input type="radio" name="modo" value="personalizado"><span>Personalizadas</span></label>
-              </fieldset>
-              <label id="etiqueta-mercaderia" class="field" for="mercaderia">Tamaño de Shalom</label>
-              <select name="mercaderia" id="mercaderia" required autofocus><option value="">Selecciona un tamaño</option></select>
+              <div class="package-field-heading">
+                <h3 id="titulo-medidas">Mercadería</h3>
+                <fieldset id="modo-medidas" class="measure-mode">
+                  <legend class="sr-only">Modo de medidas</legend>
+                  <label><input type="radio" name="modo" value="estandar" checked><span>Estándar</span></label>
+                  <label><input type="radio" name="modo" value="personalizado"><span>Personalizadas</span></label>
+                </fieldset>
+              </div>
+              <div class="package-inputs">
+                <div>
+                  <label id="etiqueta-mercaderia" class="field" for="mercaderia">Tamaño de Shalom</label>
+                  <select name="mercaderia" id="mercaderia" required autofocus><option value="">Selecciona un tamaño</option></select>
+                </div>
+                <div><label class="field" for="cantidad">Bultos</label><input id="cantidad" name="cantidad" type="number" min="1" max="2147483647" step="1" inputmode="numeric" required></div>
+              </div>
               <div id="medidas-personalizadas" class="custom-measures" hidden>
                 <label for="alto" class="field">Alto <span>cm</span><input id="alto" name="alto" type="number" min="0.1" step="0.1" inputmode="decimal" required disabled></label>
                 <label for="ancho" class="field">Ancho <span>cm</span><input id="ancho" name="ancho" type="number" min="0.1" step="0.1" inputmode="decimal" required disabled></label>
                 <label for="largo" class="field">Largo <span>cm</span><input id="largo" name="largo" type="number" min="0.1" step="0.1" inputmode="decimal" required disabled></label>
                 <label for="peso" class="field">Peso <span>kg</span><input id="peso" name="peso" type="number" min="0" step="0.01" inputmode="decimal" required disabled></label>
               </div>
-              <div class="quantity-field"><label class="field" for="cantidad">Bultos de este tamaño</label><input id="cantidad" name="cantidad" type="number" min="1" max="2147483647" step="1" inputmode="numeric" required></div>
+              <div class="package-declaration">
+                <label class="field" for="declaracion">Declaración jurada</label>
+                <select id="declaracion" name="declaracion" required><option value="">Selecciona una categoría</option></select>
+              </div>
             </section>
 
-            <figure class="package-view" aria-label="Medidas del bulto">
-              <canvas id="caja-3d" aria-hidden="true"></canvas>
+            <figure class="package-view" aria-label="Vista del bulto">
+              <div class="package-preview-art">
+                <canvas id="caja-3d" aria-hidden="true"></canvas>
+              </div>
               <dl class="preview-measures" id="resumen-vista">
                 <div><dt>Alto</dt><dd id="vista-alto">—</dd></div><div><dt>Ancho</dt><dd id="vista-ancho">—</dd></div>
                 <div><dt>Largo</dt><dd id="vista-largo">—</dd></div><div><dt>Peso</dt><dd id="vista-peso">—</dd></div>
               </dl>
+              <figcaption class="package-category" id="declaracion-vista" hidden></figcaption>
             </figure>
           </div>
           <div id="bultos-adicionales" class="package-groups"></div>
-          <button id="agregar-bulto" class="button ghost add-package" type="button"><i class="icon plus-icon" aria-hidden="true"></i>Añadir otro tamaño</button>
           <p id="error-envio" class="notice error" role="alert" hidden></p>
         </div>
-        <footer class="editor-footer">
+        <footer class="editor-footer package-footer">
+          <button id="agregar-bulto" class="button add-package" type="button" aria-label="Agregar paquete"><i class="icon plus-icon" aria-hidden="true"></i><span>Agregar paquete</span></button>
           <button id="cancelar" type="button" class="button secondary">Cancelar</button>
           <button id="guardar" type="submit" class="button primary"><span>Guardar bulto</span></button>
         </footer>
       </form>
     </dialog>
     <dialog id="confirmar-despacho" class="dispatch-dialog" aria-labelledby="titulo-despacho" aria-describedby="detalle-despacho">
-      <div class="editor-header"><div><p id="codigo-despacho" class="order-reference"></p><h2 id="titulo-despacho">Marcar como enviado</h2></div></div>
+      <header class="editor-header">
+        <div class="editor-copy"><p id="codigo-despacho" class="order-reference"></p><h2 id="titulo-despacho">Marcar como enviado</h2></div>
+      </header>
       <div class="editor-body">
         <p id="detalle-despacho">Confirma que entregaste este pedido a Shalom.</p>
         <div id="bultos-despacho" class="package-groups"></div>
@@ -223,7 +245,7 @@
     </dialog>
     <dialog id="confirmar-eliminacion" class="dispatch-dialog" aria-labelledby="titulo-eliminacion" aria-describedby="detalle-eliminacion">
       <header class="editor-header">
-        <div><p id="resumen-eliminacion" class="order-reference"></p><h2 id="titulo-eliminacion">Eliminar pedido</h2></div>
+        <div class="editor-copy"><p id="resumen-eliminacion" class="order-reference"></p><h2 id="titulo-eliminacion">Eliminar pedido</h2></div>
       </header>
       <div class="editor-body deletion-summary">
         <p id="detalle-eliminacion"></p>
@@ -235,18 +257,26 @@
         <button id="guardar-eliminacion" type="button" class="button danger">Eliminar pedido</button>
       </footer>
     </dialog>
-    <dialog id="lote-pedidos" class="batch-dialog" aria-labelledby="titulo-lote" aria-describedby="instruccion-lote">
+    <dialog id="lote-pedidos" class="batch-dialog" data-vista="preparar" aria-labelledby="titulo-lote" aria-describedby="instruccion-lote">
       <form id="form-lote" class="editor">
         <header class="editor-header">
-          <div><p id="resumen-lote" class="order-reference"></p><h2 id="titulo-lote">Preparar lote</h2></div>
+          <div class="editor-copy"><p id="resumen-lote" class="order-reference"></p><h2 id="titulo-lote">Preparar lote</h2></div>
           <button id="cerrar-lote" class="icon-button close-button" type="button" aria-label="Cerrar lote"><i class="icon close-icon" aria-hidden="true"></i></button>
         </header>
         <div class="editor-body">
           <p id="instruccion-lote" class="batch-instruction"></p>
-          <div id="tipo-compartido" class="batch-shortcut">
-            <label class="field" for="tipo-lote">Tamaño para todo el lote</label>
-            <select id="tipo-lote"><option value="">Selecciona un tipo</option></select>
-            <button id="aplicar-tipo-lote" class="button secondary" type="button" title="Cambia el primer tamaño de cada pedido" disabled>Aplicar a todos</button>
+          <div id="opciones-lote" class="batch-shortcuts">
+            <div class="batch-shortcut">
+              <label class="field" for="tipo-lote">Tamaño para todo el lote</label>
+              <select id="tipo-lote"><option value="">Selecciona un tamaño</option></select>
+              <button id="aplicar-tipo-lote" class="button secondary" type="button" aria-label="Aplicar tamaño al primer grupo de cada pedido" title="Cambia el primer tamaño de cada pedido" disabled>Aplicar</button>
+            </div>
+            <div class="batch-shortcut">
+              <label class="field" for="declaracion-lote">Declaración jurada para todo el lote</label>
+              <select id="declaracion-lote"><option value="">Selecciona una categoría</option></select>
+              <button id="aplicar-declaracion-lote" class="button secondary" type="button" aria-label="Aplicar declaración a todos los bultos" title="Cambia la categoría de todos los grupos del lote" disabled>Aplicar</button>
+            </div>
+            <p id="resultado-declaracion-lote" role="status"></p>
           </div>
           <ul id="lista-lote" class="batch-list" role="list" aria-label="Pedidos del lote"></ul>
         </div>
@@ -260,7 +290,7 @@
     <dialog id="revision-excel" class="batch-dialog export-dialog" aria-labelledby="titulo-revision-excel" aria-describedby="instruccion-revision-excel">
       <form id="form-revision-excel" class="editor">
         <header class="editor-header">
-          <div class="export-heading">
+          <div class="editor-copy export-heading">
             <img class="export-brand" src="/panel/shalom-pro.svg" width="355" height="60" alt="Shalom Pro">
             <h2 id="titulo-revision-excel" tabindex="-1">Envío para Shalom Pro</h2>
             <p id="resumen-revision-excel" class="order-reference"></p>
@@ -322,7 +352,13 @@
         <div class="batch-main-fields">
           <label class="field">Tamaño<select name="mercaderia" required><option value="">Selecciona un tamaño</option></select></label>
           <label class="field">Bultos<input name="cantidad" type="number" min="1" max="2147483647" step="1" inputmode="numeric" value="1" required></label>
-          <button class="button ghost batch-measure-toggle" type="button" aria-expanded="false">Medidas</button>
+          <label class="field batch-declaration-field">Declaración jurada
+            <select name="declaracion" required><option value="">Selecciona una categoría</option></select>
+          </label>
+          <div class="batch-line-actions">
+            <button class="button batch-measure-toggle" type="button" aria-expanded="false">Medidas<i class="control-chevron" aria-hidden="true"></i></button>
+            <button class="icon-button remove-package" type="button" aria-label="Quitar grupo de bultos" title="Quitar grupo de bultos" hidden><i class="icon close-icon" aria-hidden="true"></i></button>
+          </div>
         </div>
         <div class="custom-measures batch-custom" hidden>
           <label class="field">Alto <span>cm</span><input name="alto" type="number" min="0.1" step="0.1" inputmode="decimal" disabled required></label>
@@ -330,7 +366,6 @@
           <label class="field">Largo <span>cm</span><input name="largo" type="number" min="0.1" step="0.1" inputmode="decimal" disabled required></label>
           <label class="field">Peso <span>kg</span><input name="peso" type="number" min="0" step="0.01" inputmode="decimal" disabled required></label>
         </div>
-        <button class="button ghost remove-package" type="button" hidden>Quitar tamaño</button>
       </fieldset></div>
     </template>
   </main>

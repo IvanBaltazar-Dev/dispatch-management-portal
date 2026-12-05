@@ -11,23 +11,28 @@ Portal para registrar solicitudes de envío y organizar el despacho de pedidos. 
 
 ## Destinos de Shalom Pro
 
-El formato oficial `Formato-Pro-Masivo-2026_11_30_17.xlsx` mantiene las 503 opciones del desplegable **Destino**. Allí figuran los nombres base de las agencias. El archivo carece de variantes `- AEREO` y de una columna para indicar la modalidad. El Excel de exportación precarga `JR. LUNA PIZARRO` como origen.
+El formato `Formato-Pro-Masivo-2026_12_04_17.xlsx` contiene 507 destinos y 519 orígenes. Añade Av. El Ferrocarril Sta Anita, Av. Raúl Mata La Cruz – Dos Grifos, Mochumí y Palmira. La columna N **Declaración jurada** requiere una de las ocho categorías del desplegable por fila. El panel admite hasta 50 filas por archivo y precarga `JR. LUNA PIZARRO` como origen.
 
 El formulario y el carrito usan las sedes del formato masivo. Cuando la agencia ofrece ambas modalidades desde `JR. LUNA PIZARRO`, el cliente elige **Aéreo** o **Terrestre** en los resultados. El panel exporta ambos con el nombre base de la agencia y muestra las filas que requieren edición. En **Registro Masivo** de Shalom Pro, abre el lápiz de cada fila aérea y elige la variante `- AEREO` antes de confirmar el lote.
 
-El 30 de noviembre de 2026 se revisaron `JR. LUNA PIZARRO`, `AV. HUAROCHIRÍ` y `JR. RAYMONDI` (Jr. Antonio Raimondi). Los tres selectores de registro individual cubrieron 502 sedes, todas en el formato masivo. `SJL-AV.PROCERES` figura en el formato masivo y superó la validación en Shalom Pro desde Jr. Luna Pizarro con un pedido ficticio.
+El 4 de diciembre de 2026, el Registro Individual mostró 506 destinos terrestres y 254 aéreos desde Jr. Luna Pizarro. Dos Grifos apareció en ambos. El Ferrocarril, Mochumí y Palmira aparecieron por terrestre. El lápiz del Registro Masivo mostró 484 variantes aéreas, incluidas las 254 del Registro Individual. El carrito habilita estas 254 para los pedidos aéreos.
 
-Sedes descartadas como destino el 30 de noviembre de 2026. Quedan fuera de ambos formularios porque están ausentes del Excel y de los tres selectores de destino revisados.
+Shalom Pro aceptó el Excel de prueba con las ocho categorías y mostró la categoría correspondiente en el detalle de cada fila antes de registrar el lote. En la pantalla de carga indica un máximo de 10 encomiendas por destinatario. `SJL-AV.PROCERES` sigue en el Excel y había pasado una carga masiva el 30 de noviembre. En la verificación del 4 de diciembre estuvo ausente de los dos selectores de destino desde Jr. Luna Pizarro.
+
+Sedes del registro del 30 de noviembre que siguen fuera del formato masivo.
 
 | Sede descartada | Dato para evitar confusiones |
 | --- | --- |
 | El Ingenio | Nazca, Ica. |
-| Av. Raúl Mata La Cruz – Dos Grifos | Piura. |
 | La Cruz | Tumbes. |
 | Av. Túpac Amaru, cuadra 57 | Las sedes de los km 19 y 23.5 figuran en el Excel y siguen habilitadas. |
 | Av. Huarochirí Envíos | Figura como origen en Shalom Pro. La sede habilitada como destino es **Av. Huarochirí** en Santa Anita. |
 
 `JR. LUNA PIZARRO` queda habilitada como origen de exportación. Para reincorporar una sede descartada, verifica su nombre y ubicación en el desplegable **Destino** del formato masivo vigente.
+
+### Declaración jurada en YIWU
+
+Solo en el panel de YIWU, **JUGUETES (USO PERSONAL)** es la declaración jurada predeterminada para los grupos sin declaración guardada.
 
 ## Publicación en Cloudflare Pages
 

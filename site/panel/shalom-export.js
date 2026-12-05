@@ -1,4 +1,4 @@
-import { packagesOf } from './bultos.js';
+import { packagesOf } from './preparacion.js';
 
 const worksheetName = 'xl/worksheets/sheet1.xml';
 const stringTableName = 'xl/sharedStrings.xml';
@@ -39,6 +39,11 @@ export function shalomRows(pedidos, origen, catalogo) {
     throw new Error('Revisa el origen y los pedidos seleccionados.');
   }
   if (lines.length > catalogo.maximo) throw new Error(`La plantilla admite ${catalogo.maximo} filas por archivo.`);
+  for (const { order, bundle } of lines) {
+    if (!catalogo.declaraciones.includes(bundle.declaracion)) {
+      throw new Error(`Completa la declaración jurada del pedido ${order.numero_pedido ?? order.codigo}.`);
+    }
+  }
   const origenRestringido = catalogo.origenesSoloPrimerasFilas.includes(origen);
   const needsExpandedList = ({ order }) => origenRestringido || catalogo.destinosSoloPrimerasFilas.includes(order.shalom_destino);
   const expanded = lines.filter(needsExpandedList);
@@ -84,10 +89,11 @@ export async function exportShalom(pedidos, origen, catalogo) {
     const cells = Object.fromEntries(Array.from(row.getElementsByTagName('c'), cell => [cell.getAttribute('r'), cell]));
     const values = [order.dni, order.celular, order.shalom_contacto_doc, order.shalom_contacto_telefono, order.shalom_grr,
       origen, order.shalom_destino, bundle.mercaderia, ...measures, bundle.cantidad];
+    values.push(bundle.declaracion);
     values.forEach((value, column) => {
       const cell = cells[`${String.fromCharCode(65 + column)}${rowNumber}`];
       if (!cell) throw new Error('Falta una columna en la plantilla.');
-      if (column < 8) writeText(sheet, cell, value, strings, indices);
+      if (column < 8 || column === 13) writeText(sheet, cell, value, strings, indices);
       else writeNumber(sheet, cell, value, Boolean(bundle.medidas) && column < 12);
     });
   });

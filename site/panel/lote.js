@@ -1,8 +1,9 @@
-import { createPackageList, packagesOf } from './bultos.js';
+import { createPackageList } from './bultos.js';
+import { declarationForEditing, packagesOf } from './preparacion.js';
 
 const byId = id => document.getElementById(id);
 const actions = {
-  preparar: ['Preparar lote', 'Indica cuántos bultos hay de cada tamaño. Si un pedido combina tamaños, añade otro.', 'Guardar preparación', 'Guardando…'],
+  preparar: ['Editar preparación del lote', 'Indica el tamaño, la cantidad y el contenido de cada grupo de bultos.', 'Guardar preparación', 'Guardando…'],
   enviar: ['Marcar lote como enviado', 'Confirma que estos pedidos ya fueron entregados a Shalom. Se programará el aviso de WhatsApp para quienes lo autorizaron.', 'Confirmar envíos', 'Registrando…'],
 };
 
@@ -12,6 +13,9 @@ export function createBatchEditor(save) {
   const list = byId('lista-lote');
   const common = byId('tipo-lote');
   const apply = byId('aplicar-tipo-lote');
+  const declaration = byId('declaracion-lote');
+  const applyDeclaration = byId('aplicar-declaracion-lote');
+  const declarationNotice = byId('resultado-declaracion-lote');
   const submit = byId('guardar-lote');
   const cancel = byId('cancelar-lote');
   const closeButton = byId('cerrar-lote');
@@ -49,12 +53,17 @@ export function createBatchEditor(save) {
     } else {
       const add = document.createElement('button');
       add.type = 'button';
-      add.className = 'button ghost add-package';
-      add.textContent = 'Añadir otro tamaño';
-      add.setAttribute('aria-label', `Añadir otro tamaño a ${order.numero_pedido ?? order.codigo}`);
+      add.className = 'button add-package';
+      const plus = document.createElement('i');
+      plus.className = 'icon plus-icon';
+      plus.setAttribute('aria-hidden', 'true');
+      add.append(plus, 'Agregar paquete');
+      add.setAttribute('aria-label', `Agregar paquete a ${order.numero_pedido ?? order.codigo}`);
       add.addEventListener('click', () => groups.add({}, { focus: true }));
       heading.append(add);
-      groups.add({}, { removable: false });
+      const [first, ...others] = packagesOf(order);
+      groups.add(first, { removable: false });
+      for (const bundle of others) groups.add(bundle);
     }
     return { order, row, groups };
   }
@@ -69,6 +78,8 @@ export function createBatchEditor(save) {
     closeButton.disabled = busy;
     common.disabled = busy;
     apply.disabled = busy || !common.value;
+    declaration.disabled = busy;
+    applyDeclaration.disabled = busy || !declaration.value;
     list.inert = busy;
     form.setAttribute('aria-busy', String(busy));
     submit.textContent = actions[action][busy ? 3 : 2];
@@ -87,12 +98,20 @@ export function createBatchEditor(save) {
   apply.addEventListener('click', () => {
     for (const entry of entries) entry.groups.setFirstType(common.value);
   });
+  declaration.addEventListener('change', () => {
+    applyDeclaration.disabled = !declaration.value;
+    declarationNotice.textContent = '';
+  });
+  applyDeclaration.addEventListener('click', () => {
+    const groups = entries.reduce((count, entry) => count + entry.groups.setDeclaration(declaration.value), 0);
+    declarationNotice.textContent = `Categoría aplicada a ${groups} ${groups === 1 ? 'grupo' : 'grupos'} de bultos.`;
+  });
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (submit.disabled || !entries.length) return;
     const payload = entries.map(({ order, groups }) => ({
       codigo: order.codigo,
-      ...(action === 'preparar' && { bultos: groups.read() }),
+      ...(action === 'preparar' && { bultos: groups.read(), version: order.preparacion_version }),
     }));
     setNotice();
     setBusy(true);
@@ -129,11 +148,16 @@ export function createBatchEditor(save) {
     open(nextAction, orders, source) {
       action = nextAction;
       catalog = source;
+      dialog.dataset.vista = action;
       const [title, instruction] = actions[action];
       byId('titulo-lote').textContent = title;
       byId('instruccion-lote').textContent = instruction;
-      byId('tipo-compartido').hidden = action !== 'preparar';
+      byId('opciones-lote').hidden = action !== 'preparar';
       common.replaceChildren(new Option('Selecciona un tamaño', ''), ...catalog.mercaderias.map(type => new Option(type, type)));
+      declaration.replaceChildren(new Option('Selecciona una categoría', ''),
+        ...catalog.declaraciones.map(value => new Option(value, value)));
+      declaration.value = declarationForEditing(catalog);
+      declarationNotice.textContent = '';
       entries.forEach(removeEntry);
       entries = orders.map(renderEntry);
       list.replaceChildren(...entries.map(entry => entry.row));

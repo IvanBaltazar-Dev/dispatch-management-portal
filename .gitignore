@@ -25,6 +25,14 @@
 !/site/politica-de-privacidad/index.html
 !/site/privacidad.css
 !/site/panel/
+!/site/panel/arte/
+!/site/panel/arte/preparar.jpg
+!/site/panel/arte/consultar.jpg
+!/site/panel/arte/lote.jpg
+!/site/panel/arte/lote-enviado.jpg
+!/site/panel/arte/enviado.jpg
+!/site/panel/arte/eliminar.jpg
+!/site/panel/arte/excel.jpg
 !/site/_headers
 !/site/_routes.json
 !/site/_worker.js
@@ -50,6 +58,7 @@
 !/site/panel/panel.css
 !/site/panel/panel.js
 !/site/panel/paquete-3d.js
+!/site/panel/preparacion.js
 !/site/panel/revision-shalom.js
 !/site/panel/shalom-base.xlsx
 !/site/panel/shalom-catalogo.json

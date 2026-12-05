@@ -2,7 +2,8 @@ import { exportShalom } from './shalom-export.js';
 import { createPackagePreview } from './paquete-3d.js';
 import { createBatchEditor } from './lote.js';
 import { createShalomReview } from './revision-shalom.js';
-import { createPackageList, packagesOf, showPackageMeasures as measureUnits } from './bultos.js';
+import { createPackageList, fillEmptyMeasures, showPackageMeasures as measureUnits } from './bultos.js';
+import { declarationForEditing, hasDeclarations, packagesOf } from './preparacion.js';
 import { tipoDocumento } from '../documento-destinatario.js';
 
 const byId = id => document.getElementById(id);
@@ -17,6 +18,10 @@ const ordersTable = byId('filas');
 const all = byId('marcar-todos');
 const form = byId('datos-envio');
 const dialog = byId('preparacion');
+const declaration = byId('declaracion');
+const declarationCaption = byId('declaracion-vista');
+const orderAddress = byId('pedido-direccion-desplegable');
+const compactOrderDetails = matchMedia('(max-width: 36rem)');
 const exportButton = byId('exportar');
 const batchActions = byId('acciones-lote');
 const selectedCount = byId('cantidad-seleccionada');
@@ -63,6 +68,7 @@ const noticeLabels = new Map([
   ['incierto', 'Envío del aviso sin confirmar'],
 ]);
 const measureKeys = ['alto', 'ancho', 'largo', 'peso'];
+const customMeasurePanel = byId('medidas-personalizadas');
 const customMeasures = measureKeys.map(byId);
 const drawPackage = createPackagePreview(byId('caja-3d'));
 const batchEditor = createBatchEditor(saveBatch);
@@ -92,8 +98,9 @@ let shipmentPackages;
 const hasPackage = order => Boolean(order.shalom_mercaderia && order.shalom_cantidad);
 const isReady = order => hasPackage(order) && !order.despachado_en;
 const isAerial = order => order.via_shalom === 'aereo';
-const isExportable = order => isReady(order) && order.shalom_exportable === true;
-const canPrepare = order => !order.despachado_en && !hasPackage(order);
+const hasExcelDestination = order => isReady(order) && order.shalom_exportable === true;
+const isExportable = order => hasExcelDestination(order) && hasDeclarations(order, catalog);
+const canPrepare = order => !order.despachado_en;
 const orderStage = order => order.despachado_en ? 'enviado' : hasPackage(order) ? 'preparado' : 'recibido';
 const hasFilter = () => Boolean(search.value.trim() || regionFilter.value || channelFilter.value || modalityFilter.value || filterStage || filterDate.period);
 
@@ -169,6 +176,7 @@ async function loadCatalog() {
   if (!response.ok) throw new Error('No se pudo cargar el catálogo de Shalom Pro.');
   catalog = await response.json();
   optionsFor(byId('mercaderia'), catalog.mercaderias);
+  optionsFor(declaration, catalog.declaraciones);
 }
 
 function updateSelection() {
@@ -177,7 +185,7 @@ function updateSelection() {
   all.indeterminate = selected.size > 0 && !all.checked;
   const selection = [...selected.values()];
   const ready = selection.filter(isReady).length;
-  const pending = selection.filter(canPrepare).length;
+  const editable = selection.filter(canPrepare).length;
   if (selectedCount.textContent !== String(selected.size)) {
     selectedCount.textContent = selected.size;
     selectedLabel.textContent = selected.size === 1 ? 'seleccionado' : 'seleccionados';
@@ -186,16 +194,18 @@ function updateSelection() {
   clearBatch.disabled = loading;
   deleteBatch.disabled = loading;
   deleteBatch.textContent = `Eliminar seleccionados (${selected.size})`;
-  prepareBatch.hidden = !pending;
+  prepareBatch.hidden = !editable;
   prepareBatch.disabled = loading;
-  prepareBatch.querySelector('span').textContent = `Preparar (${pending})`;
+  prepareBatch.querySelector('span').textContent = `${ready ? 'Editar preparación' : 'Preparar'} (${editable})`;
   sendBatch.hidden = !ready;
   sendBatch.disabled = loading;
   sendBatch.querySelector('span').textContent = `Marcar enviados (${ready})`;
   const eligible = selection.filter(isExportable);
   const exportable = eligible.length;
   const aerial = eligible.filter(isAerial).length;
-  const outsideTemplate = ready - exportable;
+  const withinTemplate = selection.filter(hasExcelDestination).length;
+  const outsideTemplate = ready - withinTemplate;
+  const missingDeclarations = withinTemplate - exportable;
   exportButton.hidden = !exportable;
   exportButton.disabled = exporting || loading || !exportable;
   exportButton.querySelector('span').textContent = `Exportar Excel (${exportable})`;
@@ -207,6 +217,9 @@ function updateSelection() {
   if (outsideTemplate) messages.push(outsideTemplate === 1
     ? '1 pedido tiene un destino fuera del formato masivo.'
     : `${outsideTemplate} pedidos tienen destinos fuera del formato masivo.`);
+  if (missingDeclarations) messages.push(missingDeclarations === 1
+    ? 'Completa la declaración jurada de 1 pedido para incluirlo en el Excel.'
+    : `Completa la declaración jurada de ${missingDeclarations} pedidos para incluirlos en el Excel.`);
   note.hidden = !messages.length;
   note.textContent = messages.join(' ');
 }
@@ -348,9 +361,24 @@ function renderOrder(order) {
   }
   const bundles = packagesOf(order);
   const units = bundles.reduce((total, bundle) => total + bundle.cantidad, 0);
-  const size = bundles.length > 1 ? `${bundles.length} tamaños` : order.shalom_mercaderia || 'Sin preparar';
+  const sizes = new Set(bundles.map(bundle => bundle.mercaderia));
+  const size = sizes.size > 1 ? `${sizes.size} tamaños` : order.shalom_mercaderia || 'Sin preparar';
   const packageDetail = units ? `${units} ${units === 1 ? 'bulto' : 'bultos'}` : '';
-  cardField(textCell(row, size, packageDetail), 'merchandise', 'box', 'Mercadería');
+  const merchandise = textCell(row, size, packageDetail);
+  if (hasDeclarations(order, catalog)) {
+    const labels = [...new Set(bundles.map(bundle => bundle.declaracion))];
+    const caption = document.createElement('small');
+    caption.textContent = labels.length === 1
+      ? labels[0].replace(/ \(USO PERSONAL\)$/, '')
+      : `${labels.length} categorías declaradas`;
+    caption.title = labels.join('\n');
+    merchandise.append(caption);
+  } else if (units && !order.despachado_en) {
+    const caption = document.createElement('small');
+    caption.textContent = 'Declaración pendiente';
+    merchandise.append(caption);
+  }
+  cardField(merchandise, 'merchandise', 'box', 'Mercadería');
   const state = textCell(row, '');
   state.className = 'preparation';
   state.append(timeline(order));
@@ -514,24 +542,38 @@ function showMeasures() {
   drawPackage(values.length ? values : null);
 }
 
+function updateMeasurePreset() {
+  if (!customMeasurePanel.hidden) {
+    fillEmptyMeasures(customMeasures, catalog.medidas[form.elements.mercaderia.value]);
+  }
+  showMeasures();
+}
+
 function switchMeasureMode() {
   const custom = form.elements.modo.value === 'personalizado';
-  byId('medidas-personalizadas').hidden = !custom;
+  customMeasurePanel.hidden = !custom;
   customMeasures.forEach(field => { field.disabled = !custom || Boolean(draft?.despachado_en); });
   byId('etiqueta-mercaderia').textContent = custom ? 'Tipo de mercadería en Shalom' : 'Tamaño de Shalom';
   form.elements.mercaderia.options[0].textContent = custom ? 'Selecciona un tipo de mercadería' : 'Selecciona un tamaño';
-  showMeasures();
+  updateMeasurePreset();
+}
+
+function showDeclaration() {
+  declarationCaption.hidden = !declaration.value;
+  declarationCaption.textContent = declaration.value;
 }
 
 function editOrder(order) {
   if (loading) return;
   draft = order;
   const sent = Boolean(order.despachado_en);
+  dialog.dataset.vista = sent ? 'consultar' : 'preparar';
   byId('pedido-codigo').textContent = order.numero_pedido ?? order.codigo;
   byId('titulo-preparacion').textContent = sent ? 'Detalle del despacho' : hasPackage(order) ? 'Editar bulto' : 'Preparar bulto';
   byId('pedido-estado').replaceChildren(timeline(order));
   byId('pedido-agencia').textContent = `${order.agencia} · ${order.shalom_ubicacion || order.departamento}`;
   byId('pedido-direccion').textContent = order.direccion;
+  orderAddress.open = !compactOrderDetails.matches;
   byId('pedido-destinatario').textContent = order.nombre;
   byId('pedido-documento').textContent = `${tipoDocumento(order.dni)} ${order.dni} · ${phoneLabel(order.celular)}`;
   const aerial = isAerial(order);
@@ -540,6 +582,10 @@ function editOrder(order) {
   byId('pedido-destino-fuera-formato').hidden = sent || order.shalom_exportable;
   const [first, ...others] = packagesOf(order);
   form.elements.mercaderia.value = first?.mercaderia || '';
+  declaration.value = sent ? first?.declaracion || '' : declarationForEditing(catalog, first);
+  declaration.disabled = sent;
+  declaration.options[0].textContent = sent ? 'Declaración jurada sin registrar' : 'Selecciona una categoría';
+  showDeclaration();
   form.elements.cantidad.value = first?.cantidad ?? 1;
   byId('modo-medidas').disabled = sent;
   form.elements.mercaderia.disabled = sent;
@@ -808,7 +854,9 @@ byId('lote-pedidos').addEventListener('close', () => {
   if (!panel.hidden && document.activeElement === document.body) results.focus({ preventScroll: true });
 });
 
-byId('mercaderia').addEventListener('change', showMeasures);
+byId('mercaderia').addEventListener('change', updateMeasurePreset);
+declaration.addEventListener('change', showDeclaration);
+compactOrderDetails.addEventListener('change', event => { orderAddress.open = !event.matches; });
 form.querySelector('.measure-mode').addEventListener('change', switchMeasureMode);
 customMeasures.forEach(field => field.addEventListener('input', showMeasures));
 byId('agregar-bulto').addEventListener('click', () => extraPackages.add({}, { focus: true }));
@@ -911,9 +959,14 @@ form.addEventListener('submit', async event => {
   editorClose.disabled = true;
   status('error-envio');
   try {
-    const bultos = [{ mercaderia: fields.mercaderia, cantidad: Number(fields.cantidad), medidas }, ...extraPackages.read()];
+    const bultos = [{
+      mercaderia: fields.mercaderia,
+      cantidad: Number(fields.cantidad),
+      medidas,
+      declaracion: fields.declaracion,
+    }, ...extraPackages.read()];
     const { pedido } = await api('pedidos', {
-      method: 'PATCH', body: JSON.stringify({ codigo: draft.codigo, bultos }),
+      method: 'PATCH', body: JSON.stringify({ codigo: draft.codigo, bultos, version: draft.preparacion_version }),
     });
     dialog.close();
     updateOrder(pedido);
