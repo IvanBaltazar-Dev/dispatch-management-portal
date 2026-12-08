@@ -353,12 +353,11 @@ function renderOrder(order) {
   cardField(recipient, 'recipient', 'person', 'Destinatario');
   const destination = textCell(row, order.agencia, order.shalom_ubicacion || order.departamento);
   cardField(destination, 'destination', 'pin', 'Agencia de destino');
-  if (isAerial(order)) {
-    const badge = document.createElement('span');
-    badge.className = 'order-modality';
-    badge.textContent = 'Aéreo';
-    destination.append(badge);
-  }
+  const badge = document.createElement('span');
+  badge.className = 'order-modality';
+  badge.dataset.via = isAerial(order) ? 'aereo' : 'terrestre';
+  badge.textContent = isAerial(order) ? 'Aéreo' : 'Terrestre';
+  destination.append(badge);
   const bundles = packagesOf(order);
   const units = bundles.reduce((total, bundle) => total + bundle.cantidad, 0);
   const sizes = new Set(bundles.map(bundle => bundle.mercaderia));
@@ -577,7 +576,9 @@ function editOrder(order) {
   byId('pedido-destinatario').textContent = order.nombre;
   byId('pedido-documento').textContent = `${tipoDocumento(order.dni)} ${order.dni} · ${phoneLabel(order.celular)}`;
   const aerial = isAerial(order);
-  byId('pedido-modalidad').hidden = !aerial;
+  const modality = byId('pedido-modalidad');
+  modality.dataset.via = aerial ? 'aereo' : 'terrestre';
+  modality.textContent = aerial ? 'Aéreo' : 'Terrestre';
   byId('pedido-registro-aereo').hidden = sent || !aerial;
   byId('pedido-destino-fuera-formato').hidden = sent || order.shalom_exportable;
   const [first, ...others] = packagesOf(order);

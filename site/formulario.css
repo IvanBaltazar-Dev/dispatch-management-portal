@@ -246,16 +246,32 @@ input:user-invalid { border-color: var(--error); }
   background: linear-gradient(125deg, #e4f2e8, #f2f8f2);
 }
 .selected-details { display: flex; gap: .65rem; }
-.agency-mode { display: inline-block; width: fit-content; margin-block: 0.14rem; padding: 0.1rem 0.42rem; border-radius: 0.35rem; color: #24543a; background: #e5f0e6; font-size: 0.76rem; font-weight: 760; }
-.agency-mode[data-via='aereo'] { display: inline-flex; align-items: center; gap: 0.32rem; color: #451d78; background: #e8d8fa; }
-.agency-mode[data-via='aereo']::before {
+.agency-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  width: fit-content;
+  margin-block: 0.14rem;
+  padding: 0.1rem 0.48rem 0.1rem 0.4rem;
+  border-radius: 0.35rem;
+  color: #1d5634;
+  background: #dcefe1;
+  font-size: 0.76rem;
+  font-weight: 760;
+}
+.agency-mode[data-via='aereo'] { color: #451d78; background: #e8d8fa; }
+.agency-mode::before {
   content: '';
   flex: none;
   width: 1rem;
   height: 1rem;
   background: currentColor;
-  mask: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M21.5 6.1a2.1 2.1 0 0 0-3-3l-4.4 4.4L5 5.5 3.4 7.1l7.2 3.8-3.4 3.4-3-.4-1.8 1.8 4.4 1.7 1.7 4.4 1.8-1.8-.4-3 3.4-3.4 3.8 7.2 1.6-1.6-2-9.1 4.8-4.2Z' fill='black'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg' fill='black'%3E%3Crect x='1' y='4.5' width='13' height='10.5' rx='1.2'/%3E%3Cpath d='M15 8h3.7l3.3 4.1V15h-7z'/%3E%3Ccircle cx='6' cy='18.6' r='2.3'/%3E%3Ccircle cx='18' cy='18.6' r='2.3'/%3E%3C/svg%3E") center / contain no-repeat;
 }
+.agency-mode[data-via='aereo']::before {
+  mask-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M21.5 6.1a2.1 2.1 0 0 0-3-3l-4.4 4.4L5 5.5 3.4 7.1l7.2 3.8-3.4 3.4-3-.4-1.8 1.8 4.4 1.7 1.7 4.4 1.8-1.8-.4-3 3.4-3.4 3.8 7.2 1.6-1.6-2-9.1 4.8-4.2Z' fill='black'/%3E%3C/svg%3E");
+}
+.agency-mode:empty { display: none; }
 .selected-marker, .field-check {
   display: grid;
   width: 1.35rem;
