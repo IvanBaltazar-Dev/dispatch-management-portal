@@ -28,6 +28,7 @@ const selectedCount = byId('cantidad-seleccionada');
 const selectedLabel = byId('texto-seleccion');
 const prepareBatch = byId('preparar-lote');
 const sendBatch = byId('enviar-lote');
+const notifyBatch = byId('notificar-lote');
 const deleteBatch = byId('eliminar-lote');
 const clearBatch = byId('limpiar-lote');
 const maxBatchOrders = 100;
@@ -56,6 +57,12 @@ const retryOrders = byId('reintentar-pedidos');
 const shipmentDialog = byId('confirmar-despacho');
 const shipmentSave = byId('guardar-despacho');
 const shipmentCancel = byId('cancelar-despacho');
+const filtersToggle = byId('mostrar-filtros');
+const manualBatch = byId('avisar-lote');
+const manualDialog = byId('avisos-manuales');
+const manualList = byId('lista-avisos');
+const manualProgress = byId('progreso-avisos');
+const ordersCard = document.querySelector('.orders-card');
 const deletionDialog = byId('confirmar-eliminacion');
 const deletionSave = byId('guardar-eliminacion');
 const deletionCancel = byId('cancelar-eliminacion');
@@ -64,9 +71,30 @@ const noticeLabels = new Map([
   ['pendiente', 'Aviso pendiente'],
   ['procesando', 'Enviando aviso'],
   ['aceptado', 'Aviso aceptado por Meta'],
+  ['entregado', 'Aviso entregado'],
+  ['fallo_entrega', 'Aviso no entregado'],
   ['error', 'No se pudo enviar el aviso'],
   ['incierto', 'Envío del aviso sin confirmar'],
 ]);
+// Estados en los que el Worker todavía puede cambiar el aviso.
+const activeNotices = new Set(['pendiente', 'procesando']);
+const resendableNotices = new Set(['error', 'incierto', 'fallo_entrega']);
+// Causas de Meta traducidas para el operador.
+const noticeCauses = new Map([
+  ['meta_190', 'venció el acceso a WhatsApp, renueva el token'],
+  ['meta_132001', 'la plantilla no existe o no está aprobada'],
+  ['meta_132000', 'la plantilla no coincide con los datos enviados'],
+  ['meta_131026', 'el número no puede recibir mensajes de WhatsApp'],
+  ['meta_131049', 'Meta limitó este aviso para cuidar al cliente'],
+  ['meta_131056', 'demasiados mensajes seguidos a este número'],
+  ['meta_130429', 'se superó el límite de envíos por segundo'],
+  ['sin_confirmacion', 'Meta no confirmó el envío, revisa el chat antes de reenviar'],
+]);
+const noticeCause = code => !code ? '' : noticeCauses.get(code) ??
+  (code.startsWith('http_') ? `Meta respondió con el error ${code.slice(5)}` : `código ${code.replace(/^meta_/, '')}`);
+const noticePollSeconds = 5;
+const requestSeconds = 20;
+const maxNoticePolls = 36;
 const measureKeys = ['alto', 'ancho', 'largo', 'peso'];
 const customMeasurePanel = byId('medidas-personalizadas');
 const customMeasures = measureKeys.map(byId);
@@ -94,6 +122,9 @@ let shipment;
 let deletionCodes = [];
 let extraPackages;
 let shipmentPackages;
+let noticesEnabled = false;
+let noticePoll;
+let shipmentText = '';
 
 const hasPackage = order => Boolean(order.shalom_mercaderia && order.shalom_cantidad);
 const isReady = order => hasPackage(order) && !order.despachado_en;
@@ -101,6 +132,14 @@ const isAerial = order => order.via_shalom === 'aereo';
 const hasExcelDestination = order => isReady(order) && order.shalom_exportable === true;
 const isExportable = order => hasExcelDestination(order) && hasDeclarations(order, catalog);
 const canPrepare = order => !order.despachado_en;
+const canNotify = order => noticesEnabled && order.aviso_automatico_disponible;
+// Se reenvía el aviso automático solo si nunca salió o si falló: no se repite a quien ya lo recibió.
+const canRenotify = order => canNotify(order) && order.despachado_en &&
+  (!order.aviso_whatsapp || resendableNotices.has(order.aviso_whatsapp));
+const canRetryNotice = order => noticesEnabled && order.aviso_whatsapp === 'error' && !order.whatsapp_preparado_en;
+// El aviso manual abre el chat del cliente; solo se espera si el aviso automático se está enviando.
+const canManualNotice = order => Boolean(shipmentText && order.despachado_en) && !activeNotices.has(order.aviso_whatsapp);
+const needsNotice = order => order.despachado_en && !order.whatsapp_preparado_en && !order.aviso_whatsapp;
 const orderStage = order => order.despachado_en ? 'enviado' : hasPackage(order) ? 'preparado' : 'recibido';
 const hasFilter = () => Boolean(search.value.trim() || regionFilter.value || channelFilter.value || modalityFilter.value || filterStage || filterDate.period);
 
@@ -122,13 +161,39 @@ function status(id, message = '', error = false) {
   text.hidden = !message;
 }
 
+// Todas las peticiones del panel tienen un tiempo máximo y devuelven errores en español,
+// también cuando falla la red o Cloudflare responde con una página en lugar de JSON.
 async function api(path, options = {}) {
-  const request = { cache: 'no-store', ...options };
+  const { signal, ...settings } = options;
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  const timer = setTimeout(cancel, requestSeconds * 1000);
+  signal?.addEventListener('abort', cancel, { once: true });
+  const request = { cache: 'no-store', ...settings, signal: controller.signal };
   if (request.body) request.headers = { 'Content-Type': 'application/json' };
-  const response = await fetch(`/api/panel/${path}`, request);
-  const data = await response.json();
-  if (response.ok) return data;
-  throw Object.assign(new Error(data.error), { status: response.status });
+  let response;
+  let data = null;
+  try {
+    response = await fetch(`/api/panel/${path}`, request);
+    data = await response.json().catch(() => null);
+  } catch {
+    if (signal?.aborted) throw new DOMException('Consulta cancelada.', 'AbortError');
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', cancel);
+  }
+  if (signal?.aborted) throw new DOMException('Consulta cancelada.', 'AbortError');
+  if (!response || (controller.signal.aborted && !data)) {
+    throw new Error(controller.signal.aborted
+      ? 'El panel tardó demasiado en responder. Revisa tu conexión y vuelve a intentarlo.'
+      : 'No hay conexión con el panel. Revisa tu internet y vuelve a intentarlo.');
+  }
+  if (response.ok && data) return data;
+  const message = typeof data?.error === 'string' && data.error ? data.error
+    : response.status === 429 ? 'Hay demasiadas solicitudes. Espera un momento y vuelve a intentarlo.'
+    : response.ok ? 'El panel recibió una respuesta incompleta. Vuelve a intentarlo.'
+    : `El servidor no pudo responder (error ${response.status}). Vuelve a intentarlo en un momento.`;
+  throw Object.assign(new Error(message), { status: response.status });
 }
 
 function setLogin(message = '') {
@@ -144,6 +209,7 @@ function setLogin(message = '') {
   if (dialog.open) dialog.close();
   if (shipmentDialog.open) shipmentDialog.close();
   if (deletionDialog.open) deletionDialog.close();
+  if (manualDialog.open) manualDialog.close();
   batchEditor.close();
   exportReview.close();
   clearOrders();
@@ -172,8 +238,8 @@ function optionsFor(list, values) {
 
 async function loadCatalog() {
   if (catalog) return;
-  const response = await fetch('/panel/shalom-catalogo.json', { cache: 'no-cache' });
-  if (!response.ok) throw new Error('No se pudo cargar el catálogo de Shalom Pro.');
+  const response = await fetch('/panel/shalom-catalogo.json', { cache: 'no-cache' }).catch(() => null);
+  if (!response?.ok) throw new Error('No se pudo cargar el catálogo de Shalom Pro. Revisa tu conexión y vuelve a intentarlo.');
   catalog = await response.json();
   optionsFor(byId('mercaderia'), catalog.mercaderias);
   optionsFor(declaration, catalog.declaraciones);
@@ -200,6 +266,14 @@ function updateSelection() {
   sendBatch.hidden = !ready;
   sendBatch.disabled = loading;
   sendBatch.querySelector('span').textContent = `Marcar enviados (${ready})`;
+  const manual = selection.filter(canManualNotice).length;
+  manualBatch.hidden = !manual;
+  manualBatch.disabled = loading;
+  manualBatch.querySelector('span').textContent = `Volver a confirmar envío (${manual})`;
+  const renotifiable = selection.filter(canRenotify).length;
+  notifyBatch.hidden = !renotifiable;
+  notifyBatch.disabled = loading;
+  notifyBatch.querySelector('span').textContent = `Notificar por WhatsApp (${renotifiable})`;
   const eligible = selection.filter(isExportable);
   const exportable = eligible.length;
   const aerial = eligible.filter(isAerial).length;
@@ -233,7 +307,15 @@ function updateFilterControls() {
     rangeSummary.textContent = rangeDate.formatRange(new Date(filterDate.from), new Date(filterDate.to));
   }
   byId('limpiar-filtros').hidden = !hasFilter();
+  const secondary = [regionFilter.value, channelFilter.value, modalityFilter.value, filterDate.period].filter(Boolean).length;
+  filtersToggle.textContent = secondary ? `Filtros (${secondary})` : 'Filtros';
 }
+
+filtersToggle.addEventListener('click', () => {
+  const open = !ordersCard.classList.contains('filters-open');
+  ordersCard.classList.toggle('filters-open', open);
+  filtersToggle.setAttribute('aria-expanded', String(open));
+});
 
 function showDateRange(open) {
   dateRange.hidden = !open;
@@ -394,7 +476,14 @@ function renderOrder(order) {
   }
   if (order.whatsapp_preparado_en || noticeLabels.has(order.aviso_whatsapp)) {
     const notice = document.createElement('small');
-    notice.textContent = order.whatsapp_preparado_en ? 'Mensaje listo en WhatsApp' : `WhatsApp · ${noticeLabels.get(order.aviso_whatsapp)}`;
+    const cause = noticeCause(order.error_aviso);
+    notice.textContent = order.whatsapp_preparado_en ? 'WhatsApp · Chat abierto'
+      : `WhatsApp · ${noticeLabels.get(order.aviso_whatsapp)}${cause ? `: ${cause}` : ''}`;
+    state.append(notice);
+  } else if (order.despachado_en) {
+    const notice = document.createElement('small');
+    notice.className = 'notice-missing';
+    notice.textContent = 'WhatsApp · Falta avisar';
     state.append(notice);
   }
   const action = textCell(row, '');
@@ -404,11 +493,16 @@ function renderOrder(order) {
   const label = order.despachado_en ? 'Ver pedido' : hasPackage(order) ? 'Editar' : 'Preparar';
   actions.append(orderButton(label, order, editOrder, order.despachado_en ? 'view-action' : 'prepare-action'));
   if (isReady(order)) actions.append(orderButton('Marcar enviado', order, confirmShipment, 'dispatch-action'));
-  if (order.despachado_en) actions.append(orderButton('Volver a confirmar envío', order, confirmShipment, 'notice-action'));
-  if (order.aviso_whatsapp === 'error') actions.append(orderButton('Reintentar aviso', order, retryNotice, 'notice-action'));
-  const deleteAction = orderButton('Eliminar', order, target => confirmDeletion([target]), 'ghost delete-action');
-  deleteAction.setAttribute('aria-haspopup', 'dialog');
-  actions.append(deleteAction);
+  if (order.despachado_en && !activeNotices.has(order.aviso_whatsapp)) {
+    actions.append(orderButton('Volver a confirmar envío', order, confirmShipment, 'notice-action'));
+  }
+  if (canRetryNotice(order)) actions.append(orderButton('Reintentar aviso', order, retryNotice, 'notice-action'));
+  // Un pedido enviado ya es parte de la gestión comercial: solo se elimina seleccionándolo a propósito.
+  if (!order.despachado_en) {
+    const deleteAction = orderButton('Eliminar', order, target => confirmDeletion([target]), 'ghost delete-action');
+    deleteAction.setAttribute('aria-haspopup', 'dialog');
+    actions.append(deleteAction);
+  }
   action.append(actions);
   return row;
 }
@@ -501,6 +595,8 @@ async function loadOrders(target = null, change = '') {
       clearOrders();
     }
     nextCursor = data.siguiente === target ? null : data.siguiente;
+    noticesEnabled = data.avisos_whatsapp_habilitados === true;
+    if (typeof data.mensaje_despacho === 'string') shipmentText = data.mensaje_despacho;
     appendOrders(data.pedidos);
     status('estado-inicial');
     byId('acceso').hidden = true;
@@ -694,26 +790,115 @@ async function retryNotice(order, event) {
   }
 }
 
+function manualChat(order) {
+  return `https://api.whatsapp.com/send?phone=51${order.celular}&text=${encodeURIComponent(shipmentText)}`;
+}
+
+function updateManualProgress() {
+  const total = manualList.children.length;
+  const opened = manualList.querySelectorAll('li[data-estado="abierto"]').length;
+  manualProgress.textContent = `${opened} de ${total} ${total === 1 ? 'chat abierto' : 'chats abiertos'}`;
+}
+
+async function recordManualNotice(codigo, item, state) {
+  item.dataset.estado = 'abierto';
+  state.classList.remove('error');
+  state.textContent = 'Chat abierto';
+  updateManualProgress();
+  [...manualList.children].find(next => next.dataset.estado !== 'abierto')?.querySelector('a').focus();
+  try {
+    const { pedido } = await api('despacho', { method: 'PATCH', body: JSON.stringify({ codigo }) });
+    updateOrders([pedido]);
+  } catch (error) {
+    if (error.status === 401) return setLogin('La sesión venció. Vuelve a ingresar.');
+    state.classList.add('error');
+    state.textContent = `El chat se abrió, pero el panel no lo registró: ${error.message}`;
+  }
+}
+
+function manualItem(order) {
+  const item = document.createElement('li');
+  const info = document.createElement('div');
+  const title = document.createElement('strong');
+  const reference = order.numero_pedido ?? order.codigo;
+  title.textContent = `${reference} · ${order.nombre}`;
+  const phone = document.createElement('small');
+  phone.textContent = `Cel. ${order.celular.replace(/^(\d{3})(\d{3})(\d{3})$/, '$1 $2 $3')}`;
+  const state = document.createElement('small');
+  state.className = 'manual-notice-state';
+  state.textContent = order.whatsapp_preparado_en ? 'Su chat ya se abrió antes' : noticeLabels.get(order.aviso_whatsapp) ?? '';
+  info.append(title, phone, state);
+  const link = document.createElement('a');
+  link.className = 'button primary';
+  link.href = manualChat(order);
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = 'Abrir WhatsApp';
+  link.setAttribute('aria-label', `Abrir WhatsApp de ${reference}`);
+  link.addEventListener('click', () => recordManualNotice(order.codigo, item, state));
+  item.append(info, link);
+  return item;
+}
+
+// Un enlace real por pedido: el navegador lo abre sin bloquearlo y en el celular abre la app de WhatsApp.
+function openManualNotices(list) {
+  if (!list.length || manualDialog.open) return;
+  const pendingFirst = [...list].sort((first, second) => Number(!needsNotice(first)) - Number(!needsNotice(second)));
+  manualList.replaceChildren(...pendingFirst.map(manualItem));
+  byId('conteo-avisos').textContent = `${list.length} ${list.length === 1 ? 'pedido enviado' : 'pedidos enviados'}`;
+  updateManualProgress();
+  manualDialog.showModal();
+  manualList.querySelector('a')?.focus();
+}
+
 function openBatch(action) {
   if (loading) return;
-  const candidates = [...selected.values()].filter(action === 'preparar' ? canPrepare : isReady);
+  const filters = { preparar: canPrepare, enviar: isReady, notificar: canRenotify };
+  const candidates = [...selected.values()].filter(filters[action]);
   if (candidates.length > maxBatchOrders) {
     status('error-seleccion', `Selecciona hasta ${maxBatchOrders} pedidos por lote.`, true);
     return;
   }
-  if (candidates.length) batchEditor.open(action, candidates, catalog);
+  if (candidates.length) batchEditor.open(action, candidates, catalog, candidates.filter(canNotify).length);
 }
 
-async function saveBatch(action, batch) {
+// Mientras haya avisos en cola, consulta su estado para reflejar lo que hace el Worker.
+function watchNotices(codes) {
+  clearTimeout(noticePoll);
+  let polls = 0;
+  const check = async () => {
+    const pending = codes.filter(code => activeNotices.has(orders.get(code)?.aviso_whatsapp));
+    if (!pending.length || ++polls > maxNoticePolls) return;
+    try {
+      const { avisos } = await api(`aviso-whatsapp?pedidos=${pending.join(',')}`);
+      const changed = avisos.filter(aviso => orders.get(aviso.codigo)?.aviso_whatsapp !== aviso.aviso_whatsapp)
+        .map(aviso => ({ ...orders.get(aviso.codigo), ...aviso }));
+      if (changed.length) updateOrders(changed);
+    } catch (error) {
+      if (error.status === 401) return setLogin('La sesión venció. Vuelve a ingresar.');
+    }
+    noticePoll = setTimeout(check, noticePollSeconds * 1000);
+  };
+  noticePoll = setTimeout(check, noticePollSeconds * 1000);
+}
+
+async function saveBatch(action, batch, notify = false) {
   try {
     const { pedidos, conflictos } = await api('lote', {
-      method: 'PATCH', body: JSON.stringify({ accion: action, pedidos: batch }),
+      method: 'PATCH', body: JSON.stringify({ accion: action, pedidos: batch, ...(notify && { avisar_whatsapp: true }) }),
     });
     if (pedidos.length) {
       updateOrders(pedidos);
       const noun = pedidos.length === 1 ? 'pedido' : 'pedidos';
-      const state = action === 'preparar' ? 'preparado' : 'enviado';
-      status('estado-panel', `${pedidos.length} ${noun} ${state}${pedidos.length === 1 ? '' : 's'}.`);
+      const queued = pedidos.filter(order => activeNotices.has(order.aviso_whatsapp));
+      const state = { preparar: 'preparado', enviar: 'enviado', notificar: 'con aviso programado' }[action];
+      const plural = pedidos.length === 1 || action === 'notificar' ? '' : 's';
+      const notices = action === 'enviar' && queued.length ? ` Se programaron ${queued.length} avisos por WhatsApp.` : '';
+      status('estado-panel', `${pedidos.length} ${noun} ${state}${plural}.${notices}`);
+      if (queued.length) watchNotices(queued.map(order => order.codigo));
+      // Tras marcar enviados, los pedidos sin aviso automático pasan directo al aviso manual por WhatsApp.
+      const pending = action === 'enviar' ? pedidos.filter(order => needsNotice(order) && canManualNotice(order)) : [];
+      if (pending.length) setTimeout(() => openManualNotices(pending));
     }
     return conflictos;
   } catch (error) {
@@ -843,6 +1028,14 @@ all.addEventListener('change', () => {
 });
 prepareBatch.addEventListener('click', () => openBatch('preparar'));
 sendBatch.addEventListener('click', () => openBatch('enviar'));
+notifyBatch.addEventListener('click', () => openBatch('notificar'));
+manualBatch.addEventListener('click', () => {
+  if (loading) return;
+  const list = [...selected.values()].filter(canManualNotice);
+  if (list.length > maxBatchOrders) status('error-seleccion', `Selecciona hasta ${maxBatchOrders} pedidos por lote.`, true);
+  else openManualNotices(list);
+});
+byId('cerrar-avisos').addEventListener('click', () => manualDialog.close());
 deleteBatch.addEventListener('click', () => confirmDeletion([...selected.values()]));
 clearBatch.addEventListener('click', () => {
   for (const code of selected.keys()) byId(code).querySelector('.cell-select input').checked = false;
@@ -885,7 +1078,7 @@ shipmentSave.addEventListener('click', async () => {
     const { pedido, enlace_whatsapp } = await api('despacho', { method: 'PATCH', body: JSON.stringify({ codigo }) });
     shipmentDialog.close();
     updateOrder(pedido);
-    status('estado-panel', `${pedido.numero_pedido ?? codigo} · Mensaje listo en WhatsApp.`);
+    status('estado-panel', `${pedido.numero_pedido ?? codigo} · Chat de WhatsApp abierto con el mensaje listo.`);
     if (chat && !chat.closed) chat.location.replace(enlace_whatsapp);
     else window.location.assign(enlace_whatsapp);
   } catch (error) {

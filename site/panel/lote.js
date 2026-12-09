@@ -4,8 +4,11 @@ import { declarationForEditing, packagesOf } from './preparacion.js';
 const byId = id => document.getElementById(id);
 const actions = {
   preparar: ['Editar preparación del lote', 'Indica el tamaño, la cantidad y el contenido de cada grupo de bultos.', 'Guardar preparación', 'Guardando…'],
-  enviar: ['Marcar lote como enviado', 'Confirma que estos pedidos ya fueron entregados a Shalom. Se programará el aviso de WhatsApp para quienes lo autorizaron.', 'Confirmar envíos', 'Registrando…'],
+  enviar: ['Marcar lote como enviado', 'Confirma que estos pedidos ya fueron entregados a Shalom.', 'Confirmar envíos', 'Registrando…'],
+  notificar: ['Notificar por WhatsApp', 'Se enviará el aviso automático a estos pedidos autorizados que aún no lo recibieron.', 'Programar avisos', 'Programando…'],
 };
+// La vista de reenvío usa el mismo arte que la de envío.
+const views = { preparar: 'preparar', enviar: 'enviar', notificar: 'enviar' };
 
 export function createBatchEditor(save) {
   const dialog = byId('lote-pedidos');
@@ -20,6 +23,8 @@ export function createBatchEditor(save) {
   const cancel = byId('cancelar-lote');
   const closeButton = byId('cerrar-lote');
   const notice = byId('error-lote');
+  const noticeOption = byId('opcion-aviso-lote');
+  const noticeCheckbox = byId('avisar-lote');
   let action;
   let catalog;
   let entries = [];
@@ -48,7 +53,7 @@ export function createBatchEditor(save) {
     const groups = createPackageList(host, catalog, order.codigo);
     heading.append(code, details);
     row.append(heading, host);
-    if (action === 'enviar') {
+    if (action !== 'preparar') {
       for (const bundle of packagesOf(order)) groups.add(bundle, { readOnly: true });
     } else {
       const add = document.createElement('button');
@@ -112,11 +117,13 @@ export function createBatchEditor(save) {
     const payload = entries.map(({ order, groups }) => ({
       codigo: order.codigo,
       ...(action === 'preparar' && { bultos: groups.read(), version: order.preparacion_version }),
+      ...(action === 'notificar' && { revision_aviso: order.revision_aviso }),
     }));
+    const notify = action === 'enviar' && !noticeOption.hidden && noticeCheckbox.checked;
     setNotice();
     setBusy(true);
     try {
-      const conflicts = new Set(await save(action, payload));
+      const conflicts = new Set(await save(action, payload, notify));
       if (!conflicts.size) {
         dialog.close();
         return;
@@ -145,13 +152,19 @@ export function createBatchEditor(save) {
   });
 
   return {
-    open(nextAction, orders, source) {
+    // noticeOrders: pedidos del lote que pueden recibir el aviso automático (0 si los avisos están apagados).
+    open(nextAction, orders, source, noticeOrders = 0) {
       action = nextAction;
       catalog = source;
-      dialog.dataset.vista = action;
+      dialog.dataset.vista = views[action];
       const [title, instruction] = actions[action];
       byId('titulo-lote').textContent = title;
       byId('instruccion-lote').textContent = instruction;
+      noticeOption.hidden = action !== 'enviar' || !noticeOrders;
+      noticeCheckbox.checked = true;
+      byId('texto-aviso-lote').textContent = noticeOrders === 1
+        ? 'Avisar por WhatsApp al pedido autorizado'
+        : `Avisar por WhatsApp a los ${noticeOrders} pedidos autorizados`;
       byId('opciones-lote').hidden = action !== 'preparar';
       common.replaceChildren(new Option('Selecciona un tamaño', ''), ...catalog.mercaderias.map(type => new Option(type, type)));
       declaration.replaceChildren(new Option('Selecciona una categoría', ''),

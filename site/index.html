@@ -92,29 +92,31 @@
             <div>
               <label for="nombre">Nombres y apellidos</label>
               <div class="field-control">
-                <input id="nombre" type="text" maxlength="120" placeholder="Escribe los nombres y apellidos" required>
+                <input id="nombre" type="text" autocomplete="name" autocapitalize="words" maxlength="120" placeholder="Escribe los nombres y apellidos" required>
                 <span class="field-check" aria-hidden="true" hidden></span>
                 <span class="field-status" role="status"></span>
               </div>
             </div>
             <div class="fields-inline">
               <div>
-                <label for="dni">Documento (DNI, CE O RUC)</label>
+                <label for="dni">Documento (DNI, CE o RUC)</label>
                 <div class="field-control">
                   <input id="dni" type="text" inputmode="numeric" maxlength="11" pattern="[0-9]{8,9}|[0-9]{11}" placeholder="Solo dígitos"
                          title="Ingresa 8 dígitos para DNI, 9 para carné de extranjería u 11 para RUC" required>
                   <span class="field-check" aria-hidden="true" hidden></span>
                   <span class="field-status" role="status"></span>
                 </div>
+                <p class="field-hint" hidden></p>
               </div>
               <div>
                 <label for="celular">Celular</label>
                 <div class="field-control">
-                  <input id="celular" type="tel" inputmode="numeric" maxlength="9" pattern="9[0-9]{8}" placeholder="9 dígitos"
+                  <input id="celular" type="tel" autocomplete="tel-national" inputmode="numeric" maxlength="9" pattern="9[0-9]{8}" placeholder="9 dígitos"
                          title="Ingresa 9 dígitos. El número empieza con 9" required>
                   <span class="field-check" aria-hidden="true" hidden></span>
                   <span class="field-status" role="status"></span>
                 </div>
+                <p class="field-hint" hidden></p>
               </div>
             </div>
           </div>
@@ -156,10 +158,11 @@
             <span aria-hidden="true">⚠️</span>
             <span>Antes de confirmar, revisa la dirección de la agencia y los datos de la persona que recoge.</span>
           </p>
+          <p class="review-note review-consent">Al confirmar, aceptas que YIWU Center te avise por WhatsApp cuando tu pedido salga.</p>
           <p id="estado-pedido" class="review-note" role="status" hidden></p>
           <div class="review-actions">
             <button id="confirmar-pedido" type="button" class="primary-button"><i class="icon icon-chat" aria-hidden="true"></i> <span>Confirmar pedido</span></button>
-            <a id="abrir-whatsapp" class="primary-button" hidden><i class="icon icon-chat" aria-hidden="true"></i> Abrir WhatsApp</a>
+            <a id="abrir-whatsapp" class="primary-button" hidden><i class="icon icon-chat" aria-hidden="true"></i> <span>Abrir WhatsApp</span></a>
             <button id="editar" type="button" class="text-button">Volver a editar</button>
           </div>
         </footer>

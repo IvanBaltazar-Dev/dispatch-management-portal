@@ -10,8 +10,17 @@ const orderCode = /^YIWU-\d{6,}$/;
 const requestId = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
 const fullName = /^\p{L}[\p{L}\p{M}.'’\-]*(?: \p{L}[\p{L}\p{M}.'’\-]*)+$/u;
 const cleanText = value => typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
+// Interruptor de los avisos automáticos: mientras no sea 'true', el panel solo registra despachos.
+const batchNoticesEnabled = env => env.YIWU_WHATSAPP_BATCH_ENABLED === 'true';
+const whatsappTestRecipient = env => /^9\d{8}$/.test(env.YIWU_WHATSAPP_TEST_RECIPIENT ?? '')
+  ? env.YIWU_WHATSAPP_TEST_RECIPIENT : null;
 const ownerCookie = '__Host-yiwu_owner';
-const sessionSeconds = 3600;
+// La sesión vence tras 4 horas sin uso y se renueva mientras el panel se usa.
+const sessionSeconds = 4 * 3600;
+// Un equipo donde ya se ingresó puede entrar aunque otros agoten los intentos de la cuenta.
+const deviceCookie = '__Host-yiwu_equipo';
+const deviceSeconds = 180 * 86400;
+const deviceToken = /^([A-Za-z0-9_-]{22})\.([A-Za-z0-9_-]{43})$/;
 const attemptSeconds = 900;
 const maxLoginAttempts = 8;
 const maxAccountLoginAttempts = 64;
@@ -23,11 +32,22 @@ const limaDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Lima', da
 const orderChannel = `CASE WHEN solicitud GLOB 'jumpseller:*' THEN coalesce(canal_compra, 'compra_web') ELSE 'formulario' END`;
 const orderChannels = ['tiktok', 'compra_web', 'formulario'];
 const orderModalities = ['terrestre', 'aereo'];
+const noticeColumns = `(
+    SELECT CASE WHEN aviso.estado = 'aceptado' THEN coalesce(entrega.estado, aviso.estado) ELSE aviso.estado END
+    FROM avisos_whatsapp AS aviso LEFT JOIN entregas_aviso_whatsapp AS entrega ON entrega.meta_id = aviso.meta_id
+    WHERE aviso.pedido_id = pedidos_despacho.id
+  ) AS aviso_whatsapp, coalesce((
+    SELECT revision_reenvio FROM avisos_whatsapp WHERE pedido_id = pedidos_despacho.id
+  ), 0) AS revision_aviso, (
+    SELECT ultimo_aceptado_en FROM avisos_whatsapp WHERE pedido_id = pedidos_despacho.id
+  ) AS ultimo_aviso_en, (
+    SELECT error_codigo FROM avisos_whatsapp WHERE pedido_id = pedidos_despacho.id AND estado IN ('error', 'incierto')
+  ) AS error_aviso`;
 const orderColumns = `id,codigo,creado_en,agencia,departamento,direccion,nombre,dni,celular,shalom_mercaderia,shalom_cantidad,
   shalom_contacto_doc,shalom_contacto_telefono,shalom_grr,shalom_medidas,shalom_bultos,despachado_en,notificar_whatsapp,
   CASE WHEN solicitud LIKE 'jumpseller:%' THEN '#' || substr(solicitud, 12) ELSE codigo END AS numero_pedido,
   ${orderChannel} AS canal, via_shalom,
-  whatsapp_preparado_en, (SELECT estado FROM avisos_whatsapp WHERE pedido_id = pedidos_despacho.id) AS aviso_whatsapp`;
+  whatsapp_preparado_en, ${noticeColumns}`;
 const shipmentMessage = '🎉 ¡Buenas noticias!\n\n📦 Tu pedido ya está en SHALOM, listo para ser enviado. 🚚\n\n💚 ¡Gracias por comprar en YIWU CENTER!';
 const orderPageSizes = ['25', '50', '100'];
 const orderStages = ['recibido', 'preparado', 'enviado'];
@@ -37,8 +57,16 @@ const preparationVersion = order => JSON.stringify([
   order.shalom_mercaderia, order.shalom_cantidad, order.shalom_medidas, order.shalom_bultos,
 ]);
 
+// _headers no se aplica a las respuestas que arma el worker: la API declara aquí sus cabeceras de seguridad.
+const apiHeaders = {
+  'Cache-Control': 'no-store',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'Strict-Transport-Security': 'max-age=31536000',
+};
+
 function json(body, status = 200, headers = {}) {
-  return Response.json(body, { status, headers: { ...headers, 'Cache-Control': 'no-store' } });
+  return Response.json(body, { status, headers: { ...headers, ...apiHeaders } });
 }
 
 async function readBody(request, maxBytes) {
@@ -122,6 +150,8 @@ async function panelCatalog(env, pageUrl) {
 
   const destinationFor = order => branches.get(order.departamento)?.get(normalizeAgency(order.agencia));
   const canExport = order => Boolean(destinationFor(order));
+  const noticesEnabled = batchNoticesEnabled(env);
+  const testRecipient = whatsappTestRecipient(env);
 
   return {
     origenes,
@@ -138,17 +168,19 @@ async function panelCatalog(env, pageUrl) {
     },
     withDestination(order) {
       const branch = destinationFor(order);
-      const scheduledNotice = order.notificar_whatsapp && order.despachado_en && !order.whatsapp_preparado_en;
+      const noticeRestriction = order.notificar_whatsapp !== 1 ? 'sin_autorizacion'
+        : !noticesEnabled ? 'desactivado'
+        : testRecipient && order.celular !== testRecipient ? 'numero_no_disponible' : null;
       return {
         ...order,
         shalom_destino: branch?.proName ?? null,
         shalom_exportable: canExport(order),
         shalom_ubicacion: branch?.place ?? order.departamento,
-        // RETURNING puede leer la fila antes de que el trigger cree el aviso.
-        aviso_whatsapp: order.aviso_whatsapp ?? (scheduledNotice ? 'pendiente' : null),
         preparacion_version: preparationVersion(order),
         shalom_medidas: JSON.parse(order.shalom_medidas),
         shalom_bultos: JSON.parse(order.shalom_bultos),
+        aviso_automatico_disponible: !noticeRestriction,
+        motivo_aviso_automatico: noticeRestriction,
       };
     },
   };
@@ -167,8 +199,8 @@ async function saveOrder(db, order) {
   if (written) return written;
   return db.prepare(`
     SELECT codigo FROM pedidos_despacho WHERE solicitud = ? AND agencia = ? AND departamento = ?
-      AND direccion = ? AND nombre = ? AND dni = ? AND celular = ? AND via_shalom = ?
-  `).bind(...values, via_shalom).first('codigo');
+      AND direccion = ? AND nombre = ? AND dni = ? AND celular = ? AND via_shalom = ? AND notificar_whatsapp = ?
+  `).bind(...values, via_shalom, Number(notificar_whatsapp)).first('codigo');
 }
 
 function registeredJumpsellerOrder(db, reference) {
@@ -243,8 +275,10 @@ async function receiveJumpsellerPayment(request, env, url) {
 
     const sources = [fields.get('CANAL DE ORIGEN'), order.source?.source_name];
     const canal_compra = sources.some(source => cleanText(source).toLowerCase() === 'tiktok') ? 'tiktok' : null;
+    // El carrito registra la autorización del cliente en el campo adicional "Aviso WhatsApp" con el valor "Sí".
+    const notificar_whatsapp = normalizeAgency(fields.get('AVISO WHATSAPP') ?? '') === 'SI';
     const code = await saveOrder(env.DB, {
-      solicitud, numero_pedido, ...branch, nombre, dni, celular, notificar_whatsapp: false, canal_compra, via_shalom,
+      solicitud, numero_pedido, ...branch, nombre, dni, celular, notificar_whatsapp, canal_compra, via_shalom,
     });
     if (code || await registeredJumpsellerOrder(env.DB, solicitud)) return received();
     return json({ error: 'Registro no confirmado.' }, 503);
@@ -257,24 +291,70 @@ function ownerSessionCookie(token, age) {
   return `${ownerCookie}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${age}`;
 }
 
+function readCookie(request, name) {
+  const prefix = `${name}=`;
+  return request.headers.get('Cookie')?.split(';').map(value => value.trim())
+    .find(value => value.startsWith(prefix))?.slice(prefix.length) ?? null;
+}
+
 function ownerToken(request) {
-  const prefix = `${ownerCookie}=`;
-  const cookie = request.headers.get('Cookie')?.split(';').map(value => value.trim()).find(value => value.startsWith(prefix));
-  const token = cookie?.slice(prefix.length);
+  const token = readCookie(request, ownerCookie);
   return encodedDigest.test(token ?? '') ? token : null;
+}
+
+function withCookies(response, ...cookies) {
+  const headers = new Headers(response.headers);
+  for (const cookie of cookies) headers.append('Set-Cookie', cookie);
+  return new Response(response.body, { status: response.status, headers });
 }
 
 function base64Url(bytes) {
   return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
 }
 
+function fromBase64Url(text) {
+  return Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), character => character.charCodeAt(0));
+}
+
 async function digest(text) {
   return new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
 }
 
+// La clave depende de la contraseña: al cambiarla, ningún equipo anterior queda reconocido.
+function deviceKey(verifier, ownerUsername) {
+  return crypto.subtle.importKey('raw', new TextEncoder().encode(`equipo:${ownerUsername}:${verifier}`),
+    { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+}
+
+async function knownDevice(request, verifier, ownerUsername) {
+  const match = deviceToken.exec(readCookie(request, deviceCookie) ?? '');
+  if (!match) return false;
+  return crypto.subtle.verify('HMAC', await deviceKey(verifier, ownerUsername), fromBase64Url(match[2]),
+    new TextEncoder().encode(match[1]));
+}
+
+async function deviceCookieHeader(verifier, ownerUsername) {
+  const nonce = base64Url(crypto.getRandomValues(new Uint8Array(16)));
+  const signature = await crypto.subtle.sign('HMAC', await deviceKey(verifier, ownerUsername), new TextEncoder().encode(nonce));
+  return `${deviceCookie}=${nonce}.${base64Url(new Uint8Array(signature))}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${deviceSeconds}`;
+}
+
+// Las direcciones IPv6 de una misma conexión comparten su red /64: el límite se aplica a la red completa.
+function clientNetwork(ip) {
+  const ipv4 = /(?:^|:)(\d{1,3}(?:\.\d{1,3}){3})$/.exec(ip);
+  if (ipv4) return ipv4[1];
+  if (!ip.includes(':')) return ip;
+  const [head, tail] = ip.toLowerCase().split('::');
+  const first = head.split(':').filter(Boolean);
+  const last = tail === undefined ? [] : tail.split(':').filter(Boolean);
+  const groups = [...first, ...Array(Math.max(0, 8 - first.length - last.length)).fill('0'), ...last];
+  return `${groups.slice(0, 4).map(group => group.replace(/^0+(?=.)/, '')).join(':')}::/64`;
+}
+
+// Devuelve null si hay cupo; si no, 'origen' (la conexión agotó su cupo) o 'total' (se agotó el cupo de todos).
 async function reserveRequest(db, request, scope, verifier, seconds, originLimit, totalLimit) {
   const ip = request.headers.get('CF-Connecting-IP');
-  const origin = ip && verifier ? base64Url(await digest(`limites:${scope}:${verifier}:${ip}`)) : 'sin-ip';
+  const origin = ip && verifier ? base64Url(await digest(`limites:${scope}:${verifier}:${clientNetwork(ip)}`)) : 'sin-ip';
   const now = Math.floor(Date.now() / 1000);
   // Reserva ambos cupos en una sola sentencia para que el límite se aplique también a solicitudes simultáneas.
   const [reservation] = await db.batch([
@@ -295,7 +375,10 @@ async function reserveRequest(db, request, scope, verifier, seconds, originLimit
       )
     `).bind(now),
   ]);
-  return reservation.meta.changes === 2;
+  if (reservation.meta.changes === 2) return null;
+  const exhausted = await db.prepare('SELECT 1 FROM limites_solicitudes WHERE origen = ? AND vence_en > ? AND intentos >= ?')
+    .bind(scope, now, totalLimit).first();
+  return exhausted ? 'total' : 'origen';
 }
 
 async function sessionKey(verifier, token, ownerUsername) {
@@ -310,8 +393,14 @@ async function startOwnerSession(request, db, verifier, ownerUsername) {
   if (!usuario || usuario.length > 254 || typeof password !== 'string' || !password || password.length > 512) {
     return json({ error: 'Ingresa tu usuario y contraseña.' }, 400);
   }
-  if (!await reserveRequest(db, request, 'panel', verifier, attemptSeconds, maxLoginAttempts, maxAccountLoginAttempts)) {
-    return json({ error: 'Demasiados intentos. Vuelve a intentar en unos minutos.' }, 429, { 'Retry-After': String(attemptSeconds) });
+  const trusted = await knownDevice(request, verifier, ownerUsername);
+  const limit = await reserveRequest(db, request, 'panel', verifier, attemptSeconds, maxLoginAttempts,
+    trusted ? Number.MAX_SAFE_INTEGER : maxAccountLoginAttempts);
+  if (limit) {
+    const error = limit === 'total'
+      ? 'Por seguridad, el acceso se pausó tras muchos intentos fallidos. Ingresa desde un equipo donde ya iniciaste sesión o espera 15 minutos.'
+      : 'Demasiados intentos desde esta conexión. Espera 15 minutos y vuelve a intentar.';
+    return json({ error }, 429, { 'Retry-After': String(attemptSeconds) });
   }
 
   const correct = crypto.subtle.timingSafeEqual(
@@ -326,7 +415,7 @@ async function startOwnerSession(request, db, verifier, ownerUsername) {
     db.prepare('DELETE FROM sesiones_panel WHERE vence_en <= ?').bind(now),
     db.prepare('INSERT INTO sesiones_panel (clave, vence_en) VALUES (?, ?)').bind(await sessionKey(verifier, token, ownerUsername), now + sessionSeconds),
   ]);
-  return json({ ok: true }, 200, { 'Set-Cookie': ownerSessionCookie(token, sessionSeconds) });
+  return withCookies(json({ ok: true }), ownerSessionCookie(token, sessionSeconds), await deviceCookieHeader(verifier, ownerUsername));
 }
 
 function isOrderDate(value) {
@@ -386,28 +475,49 @@ async function readOwnerOrders(env, url) {
   if (endDay) add('creado_en < ?', `${endDay}T05:00:00.000Z`);
   if (search) add(`(agencia IN (SELECT value FROM json_each(?)) OR NOT EXISTS (
     SELECT 1 FROM json_each(?) AS term
-    WHERE instr('YIWU ' || substr(codigo, 6) || ' ' || busqueda, term.value) = 0
+    WHERE instr('YIWU ' || substr(codigo, 6) || ' ' || busqueda || ' ' || dni || ' ' || celular, term.value) = 0
   ))`, JSON.stringify(catalog.agenciesMatching(search, department)), JSON.stringify(search.split(' ')));
   const whereClause = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const { results: rows } = await env.DB.prepare(`
     SELECT ${orderColumns} FROM pedidos_despacho ${whereClause} ORDER BY id DESC LIMIT ?
   `).bind(...params, pageSize + 1).all();
   const pedidos = rows.slice(0, pageSize).map(catalog.withDestination);
-  return json({ pedidos, siguiente: rows.length > pageSize ? String(pedidos.at(-1).id) : null, departamentos: catalog.departamentos });
+  return json({
+    pedidos,
+    siguiente: rows.length > pageSize ? String(pedidos.at(-1).id) : null,
+    departamentos: catalog.departamentos,
+    avisos_whatsapp_habilitados: batchNoticesEnabled(env),
+    mensaje_despacho: shipmentMessage,
+  });
 }
 
 function readOrder(db, codigo) {
   return db.prepare(`SELECT ${orderColumns} FROM pedidos_despacho WHERE codigo = ?`).bind(codigo).first();
 }
 
+async function readOwnerNoticeStatuses(db, url) {
+  const codes = url.searchParams.get('pedidos')?.split(',') ?? [];
+  if (!codes.length || codes.length > maxBatchOrders || !validOrderCodes(codes)) {
+    return json({ error: 'Indica códigos de pedido válidos y distintos.' }, 422);
+  }
+  const { results } = await db.prepare(`
+    SELECT codigo, ${noticeColumns} FROM pedidos_despacho WHERE codigo IN (SELECT value FROM json_each(?))
+  `).bind(JSON.stringify(codes)).all();
+  return json({ avisos: results });
+}
+
 async function retryOwnerNotice(request, env, url) {
+  if (!batchNoticesEnabled(env)) return json({ error: 'Los avisos por WhatsApp están desactivados.' }, 409);
   const body = await readJson(request);
   if (typeof body?.codigo !== 'string' || !orderCode.test(body.codigo)) return json({ error: 'Pedido inválido.' }, 422);
   const catalog = await panelCatalog(env, url);
+  const testRecipient = whatsappTestRecipient(env);
   const updated = await env.DB.prepare(`
     UPDATE avisos_whatsapp SET estado = 'pendiente', intentos = 0, proximo_intento = 0, error_codigo = NULL
-    WHERE pedido_id = (SELECT id FROM pedidos_despacho WHERE codigo = ?) AND estado = 'error'
-  `).bind(body.codigo).run();
+    WHERE pedido_id = (SELECT id FROM pedidos_despacho WHERE codigo = ? AND whatsapp_preparado_en IS NULL AND notificar_whatsapp = 1
+      AND (? IS NULL OR celular = ?))
+      AND estado = 'error'
+  `).bind(body.codigo, testRecipient, testRecipient).run();
   if (!updated.meta.changes) return json({ error: 'El aviso ya cambió de estado. Actualiza el listado.' }, 409);
   const pedido = await readOrder(env.DB, body.codigo);
   return pedido ? json({ pedido: catalog.withDestination(pedido) }) : json({ error: 'El pedido ya no está disponible.' }, 404);
@@ -499,7 +609,11 @@ async function confirmOwnerShipment(request, env, url) {
   if (!order.despachado_en && (!catalog.mercaderias.includes(order.shalom_mercaderia) || !order.shalom_cantidad)) {
     return json({ error: 'Guarda la preparación antes de marcar el envío.' }, 409);
   }
-  const [saved] = await shipOrders(env.DB, [row], true);
+  // El aviso manual siempre está disponible, salvo mientras el aviso automático se está enviando.
+  if (['pendiente', 'procesando'].includes(row.aviso_whatsapp)) {
+    return json({ error: 'El aviso automático de este pedido se está enviando. Espera unos segundos y actualiza el listado.' }, 409);
+  }
+  const [saved] = await shipOrders(env.DB, [row], { individual: true });
   if (!saved?.despachado_en) return json({ error: 'El pedido cambió. Actualiza el listado y vuelve a intentarlo.' }, 409);
   const enlace_whatsapp = `https://api.whatsapp.com/send?phone=51${saved.celular}&text=${encodeURIComponent(shipmentMessage)}`;
   return json({ pedido: catalog.withDestination(saved), enlace_whatsapp });
@@ -512,23 +626,45 @@ async function shipmentCandidates(db, codes, catalog) {
   return results.filter(row => row.shalom_cantidad && catalog.mercaderias.includes(row.shalom_mercaderia));
 }
 
-async function shipOrders(db, orders, prepareWhatsApp = false) {
+async function shipOrders(db, orders, { individual = false, notify = false, testRecipient = null } = {}) {
   if (!orders.length) return [];
   const snapshot = orders.map(({ codigo, agencia, departamento, shalom_mercaderia, shalom_cantidad, shalom_medidas, shalom_bultos }) =>
     [codigo, agencia, departamento, shalom_mercaderia, shalom_cantidad, shalom_medidas, shalom_bultos]);
   const shippedAt = new Date().toISOString();
   // Una sola escritura conserva la fecha original y comprueba que la preparación siga vigente.
-  const { results } = await db.prepare(`
+  const update = db.prepare(`
     WITH datos(codigo_lote, agencia_lote, departamento_lote, tipo, cantidad, medidas, bultos) AS (
       SELECT value ->> 0, value ->> 1, value ->> 2, value ->> 3, value ->> 4, value ->> 5, value ->> 6 FROM json_each(?)
     )
     UPDATE pedidos_despacho SET despachado_en = coalesce(despachado_en, ?),
-      whatsapp_preparado_en = coalesce(?, whatsapp_preparado_en)
+      whatsapp_preparado_en = coalesce(?, whatsapp_preparado_en),
+      avisar_al_despachar = CASE WHEN despachado_en IS NULL THEN (? AND (? IS NULL OR celular = ?)) ELSE avisar_al_despachar END
     FROM datos WHERE codigo = datos.codigo_lote AND agencia = datos.agencia_lote AND departamento = datos.departamento_lote
       AND shalom_mercaderia = datos.tipo AND shalom_cantidad = datos.cantidad
       AND shalom_medidas IS datos.medidas AND shalom_bultos IS datos.bultos
+      AND (? = 0 OR NOT EXISTS (
+        SELECT 1 FROM avisos_whatsapp AS aviso
+        WHERE aviso.pedido_id = pedidos_despacho.id AND aviso.estado IN ('pendiente', 'procesando')
+      ))
     RETURNING ${orderColumns}
-  `).bind(JSON.stringify(snapshot), shippedAt, prepareWhatsApp ? shippedAt : null).all();
+  `).bind(JSON.stringify(snapshot), shippedAt, individual ? shippedAt : null, Number(notify), testRecipient, testRecipient, Number(individual));
+  if (!notify) return (await update.all()).results;
+
+  // RETURNING lee la fila antes de que el trigger cree el aviso: se lee la cola en la misma transacción de D1.
+  const [updated, notices] = await db.batch([
+    update,
+    db.prepare(`
+      SELECT pedidos_despacho.id,
+        CASE WHEN aviso.estado = 'aceptado' THEN coalesce(entrega.estado, aviso.estado) ELSE aviso.estado END AS estado
+      FROM pedidos_despacho
+      JOIN avisos_whatsapp AS aviso ON aviso.pedido_id = pedidos_despacho.id
+      LEFT JOIN entregas_aviso_whatsapp AS entrega ON entrega.meta_id = aviso.meta_id
+      WHERE codigo IN (SELECT value FROM json_each(?))
+    `).bind(JSON.stringify(orders.map(order => order.codigo))),
+  ]);
+  const byOrder = new Map(notices.results.map(row => [row.id, row.estado]));
+  const results = updated.results;
+  for (const row of results) row.aviso_whatsapp = byOrder.get(row.id) ?? null;
   return results;
 }
 
@@ -551,12 +687,51 @@ async function prepareOrders(db, changes) {
   return results;
 }
 
+async function queueNoticeResends(db, requested, codes, testRecipient) {
+  const [queued, saved] = await db.batch([
+    db.prepare(`
+      WITH solicitados(codigo, revision) AS (
+        SELECT value ->> 0, value ->> 1 FROM json_each(?)
+      )
+      INSERT INTO avisos_whatsapp (pedido_id, revision_reenvio)
+      SELECT pedido.id, solicitados.revision + 1
+      FROM solicitados JOIN pedidos_despacho AS pedido ON pedido.codigo = solicitados.codigo
+      LEFT JOIN avisos_whatsapp AS aviso ON aviso.pedido_id = pedido.id
+      LEFT JOIN entregas_aviso_whatsapp AS entrega ON entrega.meta_id = aviso.meta_id
+      WHERE pedido.despachado_en IS NOT NULL AND pedido.notificar_whatsapp = 1
+        AND (? IS NULL OR pedido.celular = ?)
+        AND coalesce(aviso.revision_reenvio, 0) = solicitados.revision
+        -- Solo se reenvía si el aviso nunca salió o falló: quien ya lo recibió no vuelve a recibirlo.
+        AND (aviso.estado IS NULL OR aviso.estado IN ('error', 'incierto')
+          OR (aviso.estado = 'aceptado' AND entrega.estado IS 'fallo_entrega'))
+      ON CONFLICT (pedido_id) DO UPDATE SET estado = 'pendiente', intentos = 0, proximo_intento = 0,
+        meta_id = NULL, error_codigo = NULL, revision_reenvio = excluded.revision_reenvio
+      RETURNING pedido_id
+    `).bind(JSON.stringify(requested), testRecipient, testRecipient),
+    db.prepare(`
+      SELECT ${orderColumns} FROM pedidos_despacho WHERE codigo IN (SELECT value FROM json_each(?))
+    `).bind(JSON.stringify(codes)),
+  ]);
+  const scheduled = new Set(queued.results.map(row => row.pedido_id));
+  return {
+    rows: saved.results.filter(order => scheduled.has(order.id)),
+    currentOrders: saved.results.filter(order => !scheduled.has(order.id)),
+  };
+}
+
 async function updateOwnerBatch(request, env, url) {
   const body = await readJson(request, maxBatchBytes);
   const action = body?.accion;
-  if (!['preparar', 'enviar'].includes(action) || !Array.isArray(body.pedidos) ||
+  if (!['preparar', 'enviar', 'notificar'].includes(action) || !Array.isArray(body.pedidos) ||
       !body.pedidos.length || body.pedidos.length > maxBatchOrders) {
     return json({ error: `Selecciona entre 1 y ${maxBatchOrders} pedidos para el lote.` }, 422);
+  }
+  const notify = body.avisar_whatsapp ?? false;
+  if (typeof notify !== 'boolean' || (notify && action !== 'enviar')) {
+    return json({ error: 'La solicitud de aviso por WhatsApp es inválida.' }, 422);
+  }
+  if (notify && !batchNoticesEnabled(env)) {
+    return json({ error: 'Los avisos por WhatsApp están desactivados. Confirma solo el despacho.' }, 409);
   }
   const codes = body.pedidos.map(order => order?.codigo);
   if (!validOrderCodes(codes)) {
@@ -564,8 +739,16 @@ async function updateOwnerBatch(request, env, url) {
   }
   const catalog = await panelCatalog(env, url);
   let rows;
+  let currentOrders;
   if (action === 'enviar') {
-    rows = await shipOrders(env.DB, await shipmentCandidates(env.DB, codes, catalog));
+    rows = await shipOrders(env.DB, await shipmentCandidates(env.DB, codes, catalog), { notify, testRecipient: whatsappTestRecipient(env) });
+  } else if (action === 'notificar') {
+    if (!batchNoticesEnabled(env)) return json({ error: 'Los avisos automáticos por WhatsApp están desactivados.' }, 409);
+    if (body.pedidos.some(({ revision_aviso }) => !Number.isSafeInteger(revision_aviso) || revision_aviso < 0)) {
+      return json({ error: 'Actualiza el listado antes de volver a notificar.' }, 422);
+    }
+    const requested = body.pedidos.map(({ codigo, revision_aviso }) => [codigo, revision_aviso]);
+    ({ rows, currentOrders } = await queueNoticeResends(env.DB, requested, codes, whatsappTestRecipient(env)));
   } else {
     const changes = [];
     for (const item of body.pedidos) {
@@ -578,7 +761,11 @@ async function updateOwnerBatch(request, env, url) {
   }
   const pedidos = rows.map(catalog.withDestination);
   const saved = new Set(pedidos.map(order => order.codigo));
-  return json({ pedidos, conflictos: codes.filter(code => !saved.has(code)) });
+  return json({
+    pedidos,
+    conflictos: codes.filter(code => !saved.has(code)),
+    ...(currentOrders && { pedidos_en_conflicto: currentOrders.map(catalog.withDestination) }),
+  });
 }
 
 async function saveOwnerExport(request, env, url) {
@@ -661,22 +848,36 @@ async function ownerApi(request, env, url) {
       await env.DB.prepare('DELETE FROM sesiones_panel WHERE clave = ?').bind(key).run();
       return json({ ok: true }, 200, { 'Set-Cookie': ownerSessionCookie('', 0) });
     }
+    const now = Math.floor(Date.now() / 1000);
     const session = await env.DB.prepare('SELECT vence_en FROM sesiones_panel WHERE clave = ? AND vence_en > ?')
-      .bind(key, Math.floor(Date.now() / 1000)).first('vence_en');
+      .bind(key, now).first('vence_en');
     if (session === null) {
       return json({ error: 'Inicia sesión para ver los pedidos.' }, 401, { 'Set-Cookie': ownerSessionCookie('', 0) });
     }
-    if (isOrders && method === 'GET') return await readOwnerOrders(env, url);
-    if (isOrders && method === 'PATCH') return await prepareOwnerOrder(request, env, url);
-    if (isOrders && method === 'DELETE') return await deleteOwnerOrders(request, env.DB);
-    if (isShipment && method === 'PATCH') return await confirmOwnerShipment(request, env, url);
-    if (isNotice && method === 'PATCH') return await retryOwnerNotice(request, env, url);
-    if (isBatch && method === 'PATCH') return await updateOwnerBatch(request, env, url);
-    if (isExport && method === 'PATCH') return await saveOwnerExport(request, env, url);
-    return json({ error: 'Operación no disponible.' }, 405);
+    // Renueva la sesión cuando le queda menos de la mitad: mientras se trabaja, no vence.
+    if (session - now >= sessionSeconds / 2) return await ownerRoute(request, env, url, method);
+    await env.DB.prepare('UPDATE sesiones_panel SET vence_en = ? WHERE clave = ?').bind(now + sessionSeconds, key).run();
+    return withCookies(await ownerRoute(request, env, url, method), ownerSessionCookie(token, sessionSeconds));
   } catch {
     return json({ error: 'El panel no pudo completar la operación. Vuelve a intentarlo.' }, 502);
   }
+}
+
+async function ownerRoute(request, env, url, method) {
+  const isOrders = url.pathname === '/api/panel/pedidos';
+  const isShipment = url.pathname === '/api/panel/despacho';
+  const isNotice = url.pathname === '/api/panel/aviso-whatsapp';
+  const isBatch = url.pathname === '/api/panel/lote';
+  const isExport = url.pathname === '/api/panel/exportacion';
+  if (isOrders && method === 'GET') return await readOwnerOrders(env, url);
+  if (isOrders && method === 'PATCH') return await prepareOwnerOrder(request, env, url);
+  if (isOrders && method === 'DELETE') return await deleteOwnerOrders(request, env.DB);
+  if (isShipment && method === 'PATCH') return await confirmOwnerShipment(request, env, url);
+  if (isNotice && method === 'GET') return await readOwnerNoticeStatuses(env.DB, url);
+  if (isNotice && method === 'PATCH') return await retryOwnerNotice(request, env, url);
+  if (isBatch && method === 'PATCH') return await updateOwnerBatch(request, env, url);
+  if (isExport && method === 'PATCH') return await saveOwnerExport(request, env, url);
+  return json({ error: 'Operación no disponible.' }, 405);
 }
 
 export default {
@@ -721,10 +922,14 @@ export default {
 
     if (!env.DB) return json({ error: 'Registro no disponible' }, 503);
     try {
-      if (!await reserveRequest(env.DB, request, 'registro', env.YIWU_OWNER_PASSWORD_HASH?.trim(),
-        registrationSeconds, maxRegistrationsPerOrigin, maxRegistrations)) {
-        return json({ error: 'Hay muchos intentos de registro. Espera un minuto y vuelve a intentar.' }, 429,
-          { 'Retry-After': String(registrationSeconds) });
+      const limit = await reserveRequest(env.DB, request, 'registro', env.YIWU_OWNER_PASSWORD_HASH?.trim(),
+        registrationSeconds, maxRegistrationsPerOrigin, maxRegistrations);
+      if (limit) {
+        // Ante un ataque automatizado se pausa el registro, pero el cliente siempre tiene la salida por WhatsApp.
+        const error = limit === 'total'
+          ? 'El formulario está recibiendo demasiadas solicitudes. Espera un minuto y vuelve a confirmar, o envía tus datos por WhatsApp.'
+          : 'Recibimos varios registros seguidos desde tu conexión. Espera un minuto y vuelve a confirmar, o envía tus datos por WhatsApp.';
+        return json({ error }, 429, { 'Retry-After': String(registrationSeconds) });
       }
       const branch = await registrationBranch(env, url, order);
       if (!branch) return json({ error: 'La agencia elegida no está disponible para este despacho.' }, 422);

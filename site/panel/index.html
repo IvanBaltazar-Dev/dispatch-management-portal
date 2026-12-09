@@ -61,11 +61,8 @@
 
     <section id="panel" class="container workspace" aria-labelledby="titulo-panel" hidden>
       <header class="workspace-heading">
-        <div><h1 id="titulo-panel">Pedidos de despacho</h1><p>Prepara los bultos, exporta el lote y confirma su salida.</p></div>
-        <div class="workspace-tools">
-          <img class="workspace-carrier" src="/shalom-logo.svg" width="86" height="9" alt="Shalom">
-          <button id="actualizar" type="button" class="button secondary refresh-trigger" aria-busy="false"><i class="icon refresh-icon" aria-hidden="true"></i>Actualizar</button>
-        </div>
+        <h1 id="titulo-panel">Pedidos de despacho</h1>
+        <button id="actualizar" type="button" class="button secondary refresh-trigger" aria-busy="false"><i class="icon refresh-icon" aria-hidden="true"></i>Actualizar</button>
       </header>
 
       <section class="orders-card" aria-label="Pedidos registrados">
@@ -78,9 +75,10 @@
           </div>
           <form id="filtros-pedidos" class="orders-filters" role="search" aria-label="Buscar pedidos">
             <div class="filter-search">
-              <label class="sr-only" for="buscar-pedido">Buscar por agencia, ciudad, pedido o destinatario</label>
-              <div class="input-with-icon"><i class="icon search-icon" aria-hidden="true"></i><input id="buscar-pedido" type="search" placeholder="Pedido, agencia o ciudad" maxlength="120" autocomplete="off"></div>
+              <label class="sr-only" for="buscar-pedido">Buscar por pedido, agencia, ciudad, destinatario, celular o documento</label>
+              <div class="input-with-icon"><i class="icon search-icon" aria-hidden="true"></i><input id="buscar-pedido" type="search" placeholder="Pedido, agencia, celular o DNI" maxlength="120" autocomplete="off"></div>
             </div>
+            <button id="mostrar-filtros" type="button" class="button secondary filters-toggle" aria-expanded="false">Filtros</button>
             <label class="sr-only" for="filtro-departamento">Departamento</label>
             <select id="filtro-departamento"><option value="">Todo el Perú</option></select>
             <label class="sr-only" for="filtro-canal">Origen del pedido</label>
@@ -141,6 +139,8 @@
               <button id="preparar-lote" class="button batch-prepare" type="button"><i class="icon box-icon" aria-hidden="true"></i><span>Preparar lote</span></button>
               <button id="exportar" class="button primary" type="button" aria-haspopup="dialog" aria-controls="revision-excel" hidden><i class="icon download-icon" aria-hidden="true"></i><span>Exportar Excel</span></button>
               <button id="enviar-lote" class="button batch-send" type="button"><i class="icon check-icon" aria-hidden="true"></i><span>Marcar enviados</span></button>
+              <button id="avisar-lote" class="button batch-notify" type="button" aria-haspopup="dialog" aria-controls="avisos-manuales" hidden><i class="icon check-icon" aria-hidden="true"></i><span>Volver a confirmar envío</span></button>
+              <button id="notificar-lote" class="button batch-notify" type="button" aria-haspopup="dialog" aria-controls="lote-pedidos" hidden><i class="icon check-icon" aria-hidden="true"></i><span>Notificar por WhatsApp</span></button>
               <button id="eliminar-lote" class="button ghost delete-action" type="button" aria-haspopup="dialog" aria-controls="confirmar-eliminacion">Eliminar seleccionados</button>
             </div>
             <p id="lote-excluido-excel" class="batch-destination-note" role="status" hidden></p>
@@ -243,6 +243,16 @@
       </div>
       <footer class="editor-footer"><button id="cancelar-despacho" type="button" class="button secondary" autofocus>Volver</button><button id="guardar-despacho" type="button" class="button primary">Confirmar envío</button></footer>
     </dialog>
+    <dialog id="avisos-manuales" class="dispatch-dialog manual-notices" aria-labelledby="titulo-avisos" aria-describedby="detalle-avisos">
+      <header class="editor-header">
+        <div class="editor-copy"><p id="conteo-avisos" class="order-reference"></p><h2 id="titulo-avisos">Confirmar envío por WhatsApp</h2></div>
+      </header>
+      <div class="editor-body">
+        <p id="detalle-avisos">Toca «Abrir WhatsApp» en cada pedido y envía el mensaje. Al volver al panel, sigue con el siguiente.</p>
+        <ol id="lista-avisos" class="manual-notice-list"></ol>
+      </div>
+      <footer class="editor-footer"><p id="progreso-avisos" class="manual-notice-progress" role="status"></p><button id="cerrar-avisos" type="button" class="button secondary">Cerrar</button></footer>
+    </dialog>
     <dialog id="confirmar-eliminacion" class="dispatch-dialog" aria-labelledby="titulo-eliminacion" aria-describedby="detalle-eliminacion">
       <header class="editor-header">
         <div class="editor-copy"><p id="resumen-eliminacion" class="order-reference"></p><h2 id="titulo-eliminacion">Eliminar pedido</h2></div>
@@ -265,6 +275,10 @@
         </header>
         <div class="editor-body">
           <p id="instruccion-lote" class="batch-instruction"></p>
+          <label id="opcion-aviso-lote" class="batch-notice-option" hidden>
+            <input id="avisar-lote" type="checkbox" checked>
+            <span id="texto-aviso-lote"></span>
+          </label>
           <div id="opciones-lote" class="batch-shortcuts">
             <div class="batch-shortcut">
               <label class="field" for="tipo-lote">Tamaño para todo el lote</label>

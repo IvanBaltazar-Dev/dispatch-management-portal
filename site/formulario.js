@@ -13,10 +13,14 @@ const dniInput = document.getElementById('dni');
 const phoneInput = document.getElementById('celular');
 const advisorLink = document.querySelector('.header-channel');
 const review = document.getElementById('revision');
+// iOS 15.0–15.3 no tiene <dialog> (llegó en Safari 15.4): ahí el resumen se muestra como una capa fija.
+const nativeDialog = typeof review.showModal === 'function';
+if (!nativeDialog) review.classList.add('sin-dialogo');
 const confirmButton = document.getElementById('confirmar-pedido');
 const confirmLabel = confirmButton.querySelector('span');
 const editButton = document.getElementById('editar');
 const whatsappLink = document.getElementById('abrir-whatsapp');
+const whatsappLabel = whatsappLink.querySelector('span');
 const orderStatus = document.getElementById('estado-pedido');
 const summaryDocumentType = document.getElementById('resumen-tipo-documento');
 const summaryFields = Object.fromEntries(['agencia', 'ubicacion', 'direccion', 'modalidad', 'nombre', 'dni', 'celular']
@@ -201,16 +205,32 @@ function bindDigitLimit(input) {
     return /^[0-9]+$/.test(text) && retained + text.length <= input.maxLength;
   }
 
+  const hint = input.parentElement.parentElement.querySelector('.field-hint');
+  function showHint(message = '') {
+    hint.textContent = message;
+    hint.hidden = !message;
+  }
+
   input.addEventListener('beforeinput', event => {
     if (event.data && !fits(event.data)) event.preventDefault();
   });
+  input.addEventListener('input', () => showHint());
 
+  // Acepta lo que se copia de WhatsApp o de una agenda («+51 987 654 321», «987-654-321») y deja solo los dígitos.
   input.addEventListener('paste', event => {
     const text = event.clipboardData?.getData('text');
     if (!text || fits(text)) return;
     event.preventDefault();
-    const status = input.parentElement.querySelector('.field-status');
-    status.textContent = `Pega solo dígitos, hasta completar ${input.maxLength}.`;
+    let digits = text.trim().replace(/[\s().-]/g, '');
+    if (input === phoneInput) digits = digits.replace(/^(?:\+|00)?51(?=9\d{8}$)/, '');
+    if (!fits(digits)) {
+      showHint(input === phoneInput
+        ? 'Pega un celular de 9 dígitos que empiece con 9.'
+        : 'Pega solo los dígitos del documento: 8 para DNI, 9 para carné de extranjería u 11 para RUC.');
+      return;
+    }
+    input.setRangeText(digits, input.selectionStart, input.selectionEnd, 'end');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
 
@@ -245,13 +265,16 @@ function shipmentDetails() {
     nombre: cleanText(nameInput.value),
     dni: dniInput.value,
     celular: phoneInput.value,
+    // El resumen muestra la autorización al aviso de despacho junto a «Confirmar pedido».
+    notificar_whatsapp: true,
   };
 }
 
+// Sin código, el mensaje avisa al asesor que el pedido no quedó registrado en el panel.
 function buildMessage(shipment, code) {
   return [
     '📦 *Datos de envío Shalom*',
-    `🧾 *Pedido:* ${code}`,
+    code ? `🧾 *Pedido:* ${code}` : '⚠️ *No pude registrar el pedido en el formulario.*',
     '',
     '📍 *Agencia de destino*',
     `*Agencia:* ${shipment.agencia}`,
@@ -300,7 +323,7 @@ form.addEventListener('submit', event => {
 
   const shipment = shipmentDetails();
   if (!order || !Object.keys(shipment).every(field => order.shipment[field] === shipment[field])) {
-    order = { id: crypto.randomUUID(), shipment };
+    order = { id: newRequestId(), shipment };
   }
   for (const field of ['nombre', 'dni', 'celular']) summaryFields[field].textContent = shipment[field];
   summaryDocumentType.textContent = tipoDocumento(shipment.dni);
@@ -309,7 +332,8 @@ form.addEventListener('submit', event => {
   summaryFields.direccion.textContent = selectedAgency.street;
   summaryFields.modalidad.textContent = modeLabels[shipment.via_shalom];
   showReference('resumen-referencia', selectedAgency.reference);
-  review.showModal();
+  if (nativeDialog) review.showModal();
+  else review.setAttribute('open', '');
   confirmButton.focus();
 });
 
@@ -331,9 +355,36 @@ function closeReview() {
   confirmLabel.textContent = 'Confirmar pedido';
   whatsappLink.hidden = true;
   whatsappLink.removeAttribute('href');
+  whatsappLabel.textContent = 'Abrir WhatsApp';
   editButton.textContent = 'Volver a editar';
-  review.close();
+  if (nativeDialog) review.close();
+  else review.removeAttribute('open');
 }
+
+// iOS 15 no tiene AbortSignal.timeout (llegó en Safari 16): sin este respaldo, el guardado fallaba siempre.
+function timeoutSignal(milliseconds) {
+  if (typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(milliseconds);
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), milliseconds);
+  return controller.signal;
+}
+
+function newRequestId() {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = [...bytes].map(byte => byte.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+function advisorChat(number, message) {
+  // El redireccionamiento de wa.me puede sustituir los emojis del mensaje.
+  return new URL(`https://api.whatsapp.com/send?phone=${number}&text=${encodeURIComponent(message)}`).href;
+}
+
+const validNumber = /^[1-9]\d{7,14}$/;
+const linkedAdvisor = () => new URL(advisorLink.href).pathname.slice(1);
 
 editButton.addEventListener('click', closeReview);
 review.addEventListener('cancel', event => {
@@ -342,35 +393,39 @@ review.addEventListener('cancel', event => {
 });
 
 confirmButton.addEventListener('click', async () => {
-  if (!order || order.code || savingOrder || !review.open) return;
+  if (!order || order.code || savingOrder || !review.hasAttribute('open')) return;
   savingOrder = true;
   confirmButton.disabled = true;
   editButton.disabled = true;
   confirmLabel.textContent = 'Guardando pedido…';
+  whatsappLink.hidden = true;
   orderStatus.hidden = true;
   orderStatus.classList.remove('error');
 
   let receipt;
+  // Ante saturación, caída o falta de red, el cliente puede enviar sus datos al asesor por WhatsApp.
+  let offerChat = true;
   try {
     const response = await fetch('/api/pedidos', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ solicitud: order.id, ...order.shipment }),
-      signal: AbortSignal.timeout(15000),
+      signal: timeoutSignal(15000),
     });
-    if (response.ok) {
-      receipt = await response.json();
-      if (!/^YIWU-\d{6,}$/.test(receipt?.codigo)) receipt = undefined;
-    }
+    const data = await response.json().catch(() => null);
+    if (response.ok && /^YIWU-\d{6,}$/.test(data?.codigo)) receipt = data;
     if (!receipt) {
       const errors = {
+        409: 'Estos datos cambiaron mientras se guardaban. Vuelve a editar y confirma otra vez.',
         422: 'Revisa los datos y la agencia elegida antes de volver a guardar.',
-        429: 'Hay muchos intentos de registro. Espera un minuto y vuelve a intentar.',
       };
-      orderStatus.textContent = errors[response.status] ?? 'No pudimos confirmar el guardado. Vuelve a intentarlo.';
+      offerChat = !errors[response.status];
+      orderStatus.textContent = errors[response.status] ??
+        (response.status === 429 && typeof data?.error === 'string' && data.error.length <= 240 ? data.error : null) ??
+        'No pudimos guardar tu pedido. Vuelve a intentarlo o envía tus datos por WhatsApp.';
     }
   } catch {
-    orderStatus.textContent = 'No pudimos confirmar el guardado. Vuelve a intentarlo.';
+    orderStatus.textContent = 'No pudimos conectar con el formulario. Revisa tu internet y vuelve a intentarlo, o envía tus datos por WhatsApp.';
   } finally {
     savingOrder = false;
     confirmButton.disabled = false;
@@ -381,6 +436,11 @@ confirmButton.addEventListener('click', async () => {
   if (!receipt) {
     confirmLabel.textContent = 'Volver a intentar';
     orderStatus.classList.add('error');
+    if (offerChat && validNumber.test(linkedAdvisor())) {
+      whatsappLink.href = advisorChat(linkedAdvisor(), buildMessage(order.shipment, null));
+      whatsappLabel.textContent = 'Enviar mis datos por WhatsApp';
+      whatsappLink.hidden = false;
+    }
     confirmButton.focus();
     return;
   }
@@ -388,21 +448,19 @@ confirmButton.addEventListener('click', async () => {
   order.code = receipt.codigo;
   confirmButton.hidden = true;
   editButton.textContent = 'Cerrar';
-  const validNumber = /^[1-9]\d{7,14}$/;
-  const advisorNumber = validNumber.test(receipt.numeroWhatsApp)
-    ? receipt.numeroWhatsApp
-    : new URL(advisorLink.href).pathname.slice(1);
+  const advisorNumber = validNumber.test(receipt.numeroWhatsApp) ? receipt.numeroWhatsApp : linkedAdvisor();
   if (!validNumber.test(advisorNumber)) {
+    whatsappLink.hidden = true;
     orderStatus.textContent = `Pedido ${order.code} guardado. El WhatsApp del asesor no está disponible en este momento.`;
     orderStatus.classList.add('error');
     editButton.focus();
     return;
   }
 
-  // El redireccionamiento de wa.me puede sustituir los emojis del mensaje.
-  const destination = new URL(`https://api.whatsapp.com/send?phone=${advisorNumber}&text=${encodeURIComponent(buildMessage(order.shipment, order.code))}`);
+  orderStatus.classList.remove('error');
   orderStatus.textContent = `Pedido ${order.code} guardado. Toca Enviar en WhatsApp.`;
-  whatsappLink.href = destination.href;
+  whatsappLink.href = advisorChat(advisorNumber, buildMessage(order.shipment, order.code));
+  whatsappLabel.textContent = 'Abrir WhatsApp';
   whatsappLink.hidden = false;
   whatsappLink.focus();
   window.location.assign(whatsappLink.href);

@@ -4,11 +4,13 @@
 !/README.md
 !/scripts/
 !/scripts/build.mjs
+!/scripts/servidor-local.mjs
 !/migrations/
 !/migrations/0001_documento_destinatario.sql
 !/migrations/0002_seguridad_api.sql
 !/migrations/0003_canal_compra.sql
 !/migrations/0004_via_shalom.sql
+!/migrations/0005_avisos_whatsapp_api.sql
 !/setup/
 !/setup/esquema-d1.sql
 !/setup/avisos-whatsapp-d1.sql

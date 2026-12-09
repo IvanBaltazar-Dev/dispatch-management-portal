@@ -56,8 +56,8 @@ export function shalomRows(pedidos, origen, catalogo) {
 
 export async function exportShalom(pedidos, origen, catalogo) {
   const batch = shalomRows(pedidos, origen, catalogo);
-  const response = await fetch('/panel/shalom-base.xlsx', { cache: 'no-cache' });
-  if (!response.ok) throw new Error('No se pudo abrir la plantilla de Shalom Pro.');
+  const response = await fetch('/panel/shalom-base.xlsx', { cache: 'no-cache' }).catch(() => null);
+  if (!response?.ok) throw new Error('No se pudo abrir la plantilla de Shalom Pro. Revisa tu conexión y vuelve a intentarlo.');
   const zip = await window.JSZip.loadAsync(await response.arrayBuffer());
   const xml = await Promise.all([worksheetName, stringTableName].map(name => zip.file(name).async('string')));
   const parser = new DOMParser();
