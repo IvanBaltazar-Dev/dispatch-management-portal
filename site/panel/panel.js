@@ -41,6 +41,8 @@ const regionFilter = byId('filtro-departamento');
 const channelFilter = byId('filtro-canal');
 const modalityFilter = byId('filtro-modalidad');
 const channelLabels = { tiktok: 'TikTok', compra_web: 'Compra web', formulario: 'Formulario de despacho' };
+// En la etiqueta de la fila el logo ya identifica el origen: «Formulario» basta y cabe en una línea.
+const channelChips = { ...channelLabels, formulario: 'Formulario' };
 const stageButtons = [...byId('filtro-etapa').querySelectorAll('button')];
 const dateButtons = [...byId('filtro-fecha').querySelectorAll('button')];
 const dateRange = byId('filtro-rango');
@@ -58,7 +60,7 @@ const shipmentDialog = byId('confirmar-despacho');
 const shipmentSave = byId('guardar-despacho');
 const shipmentCancel = byId('cancelar-despacho');
 const filtersToggle = byId('mostrar-filtros');
-const manualBatch = byId('avisar-lote');
+const manualBatch = byId('confirmar-lote');
 const manualDialog = byId('avisos-manuales');
 const manualList = byId('lista-avisos');
 const manualProgress = byId('progreso-avisos');
@@ -103,7 +105,12 @@ const batchEditor = createBatchEditor(saveBatch);
 const exportReview = createShalomReview(downloadReviewedExcel);
 const selected = new Map();
 const orders = new Map();
-const localDate = new Intl.DateTimeFormat('es-PE', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Lima' });
+// Fechas legibles: «6 dic. · 9:19 a. m.»; el año solo aparece si no es el actual.
+const limaDay = new Intl.DateTimeFormat('es-PE', { day: 'numeric', month: 'short', timeZone: 'America/Lima' });
+const limaDayYear = new Intl.DateTimeFormat('es-PE', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'America/Lima' });
+const limaYear = new Intl.DateTimeFormat('es-PE', { year: 'numeric', timeZone: 'America/Lima' });
+const limaTime = new Intl.DateTimeFormat('es-PE', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Lima' });
+const readableDate = date => `${(limaYear.format(date) === limaYear.format(new Date()) ? limaDay : limaDayYear).format(date)} · ${limaTime.format(date)}`;
 const rangeDate = new Intl.DateTimeFormat('es-PE', { dateStyle: 'medium', timeZone: 'UTC' });
 const fileDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Lima' });
 const measureFormat = new Intl.NumberFormat('es-PE', { maximumFractionDigits: 2 });
@@ -269,7 +276,7 @@ function updateSelection() {
   const manual = selection.filter(canManualNotice).length;
   manualBatch.hidden = !manual;
   manualBatch.disabled = loading;
-  manualBatch.querySelector('span').textContent = `Volver a confirmar envío (${manual})`;
+  manualBatch.querySelector('span').textContent = `Reconfirmar envío (${manual})`;
   const renotifiable = selection.filter(canRenotify).length;
   notifyBatch.hidden = !renotifiable;
   notifyBatch.disabled = loading;
@@ -307,6 +314,7 @@ function updateFilterControls() {
     rangeSummary.textContent = rangeDate.formatRange(new Date(filterDate.from), new Date(filterDate.to));
   }
   byId('limpiar-filtros').hidden = !hasFilter();
+  ordersCard.classList.toggle('has-filters', hasFilter());
   const secondary = [regionFilter.value, channelFilter.value, modalityFilter.value, filterDate.period].filter(Boolean).length;
   filtersToggle.textContent = secondary ? `Filtros (${secondary})` : 'Filtros';
 }
@@ -336,6 +344,28 @@ function applyFilters() {
   void loadOrders(null, 'filter');
 }
 
+// Fecha con su etiqueta, para que se sepa qué marca: «Registrado» bajo el pedido y «Enviado el» bajo las etapas.
+function dateCaption(className, label, value, icon) {
+  const caption = document.createElement('small');
+  caption.className = className;
+  const name = document.createElement('span');
+  name.className = 'date-label';
+  name.textContent = label;
+  const time = document.createElement('time');
+  const date = new Date(value);
+  time.dateTime = date.toISOString();
+  time.textContent = readableDate(date);
+  caption.title = `${label} ${time.textContent}`;
+  if (icon) {
+    const mark = document.createElement('i');
+    mark.className = `icon ${icon}`;
+    mark.setAttribute('aria-hidden', 'true');
+    caption.append(mark);
+  }
+  caption.append(name, ' ', time);
+  return caption;
+}
+
 function textCell(row, text, detail) {
   const cell = row.insertCell();
   cell.setAttribute('role', 'cell');
@@ -352,19 +382,25 @@ function phoneLabel(phone) {
   return `Cel. ${phone?.replace(/^(\d{3})(\d{3})(\d{3})$/, '$1 $2 $3') || '—'}`;
 }
 
+// Los tres pasos siempre a la vista, en orden: los hechos con ✓, el actual en color y los que faltan con su número.
+// Así se entiende el proceso sin leyendas ni manual.
 function timeline(order) {
-  const current = stages.findIndex(([stage]) => stage === orderStage(order));
+  const stage = orderStage(order);
+  const current = stages.findIndex(([key]) => key === stage);
   const list = document.createElement('ol');
-  list.className = 'order-timeline';
+  list.className = 'order-steps';
+  list.dataset.stage = stage;
   list.setAttribute('role', 'list');
-  list.setAttribute('aria-label', 'Etapas del pedido');
-  stages.forEach(([stage, label], index) => {
+  list.setAttribute('aria-label', `Etapas del pedido: paso ${current + 1} de ${stages.length}`);
+  stages.forEach(([, label], index) => {
     const item = document.createElement('li');
-    item.dataset.stage = stage;
-    if (index <= current) item.className = index === current ? 'current' : 'complete';
-    if (index === current) item.setAttribute('aria-current', 'step');
     const marker = document.createElement('i');
     marker.setAttribute('aria-hidden', 'true');
+    if (index < current) item.className = 'complete';
+    else if (index === current) {
+      item.className = 'current';
+      item.setAttribute('aria-current', 'step');
+    } else marker.textContent = String(index + 1);
     const text = document.createElement('span');
     text.textContent = label;
     item.append(marker, text);
@@ -387,10 +423,13 @@ function cardField(cell, field, icon, label) {
   cell.className = field;
   const caption = document.createElement('span');
   caption.className = 'mobile-card-label';
+  const tile = document.createElement('span');
+  tile.className = 'field-tile';
   const marker = document.createElement('i');
   marker.className = `icon ${icon}-icon`;
   marker.setAttribute('aria-hidden', 'true');
-  caption.append(marker, label);
+  tile.append(marker);
+  caption.append(tile, label);
   cell.prepend(caption);
 }
 
@@ -417,12 +456,17 @@ function renderOrder(order) {
   const selectionCell = textCell(row, '');
   selectionCell.className = 'cell-select';
   selectionCell.append(checkbox);
-  const orderCell = textCell(row, order.numero_pedido ?? order.codigo, localDate.format(new Date(order.creado_en)));
+  const orderCell = textCell(row, '');
   orderCell.className = 'order-code';
+  const number = document.createElement('span');
+  number.className = 'order-number';
+  number.textContent = order.numero_pedido ?? order.codigo;
+  orderCell.append(number, dateCaption('order-date', 'Registrado el', order.creado_en, 'calendar-icon'));
   const channel = document.createElement('span');
   channel.className = 'order-channel';
   channel.dataset.canal = order.canal;
-  channel.textContent = channelLabels[order.canal];
+  channel.textContent = channelChips[order.canal];
+  channel.title = channelLabels[order.canal];
   orderCell.append(channel);
   const recipient = textCell(row, order.nombre);
   const recipientDetails = document.createElement('small');
@@ -434,7 +478,7 @@ function renderOrder(order) {
   recipient.append(recipientDetails);
   cardField(recipient, 'recipient', 'person', 'Destinatario');
   const destination = textCell(row, order.agencia, order.shalom_ubicacion || order.departamento);
-  cardField(destination, 'destination', 'pin', 'Agencia de destino');
+  cardField(destination, 'destination', 'pin', 'Destino');
   const badge = document.createElement('span');
   badge.className = 'order-modality';
   badge.dataset.via = isAerial(order) ? 'aereo' : 'terrestre';
@@ -453,9 +497,12 @@ function renderOrder(order) {
       ? labels[0].replace(/ \(USO PERSONAL\)$/, '')
       : `${labels.length} categorías declaradas`;
     caption.title = labels.join('\n');
+    caption.className = 'merch-declaration';
     merchandise.append(caption);
   } else if (units && !order.despachado_en) {
     const caption = document.createElement('small');
+    caption.className = 'merch-declaration';
+    caption.dataset.pendiente = '';
     caption.textContent = 'Declaración pendiente';
     merchandise.append(caption);
   }
@@ -469,43 +516,143 @@ function renderOrder(order) {
     warning.textContent = 'Revisar destino';
     state.append(warning);
   }
-  if (order.despachado_en) {
-    const date = document.createElement('small');
-    date.textContent = localDate.format(new Date(order.despachado_en));
-    state.append(date);
-  }
-  if (order.whatsapp_preparado_en || noticeLabels.has(order.aviso_whatsapp)) {
+  if (order.despachado_en) state.append(dateCaption('sent-date', 'Enviado el', order.despachado_en, 'check-icon'));
+  // Pasar por «Confirmar envío» ya es la confirmación: solo se informa el aviso automático (cuando esté activo),
+  // porque ese estado sí lo reporta Meta.
+  if (noticeLabels.has(order.aviso_whatsapp) && !order.whatsapp_preparado_en) {
     const notice = document.createElement('small');
     const cause = noticeCause(order.error_aviso);
-    notice.textContent = order.whatsapp_preparado_en ? 'WhatsApp · Chat abierto'
-      : `WhatsApp · ${noticeLabels.get(order.aviso_whatsapp)}${cause ? `: ${cause}` : ''}`;
-    state.append(notice);
-  } else if (order.despachado_en) {
-    const notice = document.createElement('small');
-    notice.className = 'notice-missing';
-    notice.textContent = 'WhatsApp · Falta avisar';
+    notice.className = 'notice-state';
+    if (order.aviso_whatsapp === 'entregado') notice.dataset.tono = 'listo';
+    else if (resendableNotices.has(order.aviso_whatsapp)) notice.dataset.tono = 'error';
+    notice.textContent = `WhatsApp · ${noticeLabels.get(order.aviso_whatsapp)}${cause ? `: ${cause}` : ''}`;
     state.append(notice);
   }
   const action = textCell(row, '');
   action.className = 'order-action';
   const actions = document.createElement('div');
   actions.className = 'row-actions';
-  const label = order.despachado_en ? 'Ver pedido' : hasPackage(order) ? 'Editar' : 'Preparar';
-  actions.append(orderButton(label, order, editOrder, order.despachado_en ? 'view-action' : 'prepare-action'));
-  if (isReady(order)) actions.append(orderButton('Marcar enviado', order, confirmShipment, 'dispatch-action'));
-  if (order.despachado_en && !activeNotices.has(order.aviso_whatsapp)) {
-    actions.append(orderButton('Volver a confirmar envío', order, confirmShipment, 'notice-action'));
+  // Cada fila muestra solo la acción siguiente; lo demás va en «Más acciones», y «Eliminar» siempre queda ahí,
+  // separado y con confirmación, para que no se toque por error al preparar.
+  const more = [];
+  if (order.despachado_en) {
+    actions.append(orderButton('Ver pedido', order, editOrder, 'view-action'));
+    if (!activeNotices.has(order.aviso_whatsapp)) actions.append(orderButton('Reconfirmar envío', order, confirmShipment, 'notice-action'));
+    if (canRetryNotice(order)) more.push({ label: 'Reintentar aviso', run: retryNotice });
+  } else if (isReady(order)) {
+    actions.append(orderButton('Marcar enviado', order, confirmShipment, 'dispatch-action'));
+    actions.append(orderButton('Editar', order, editOrder, 'view-action'));
+  } else {
+    actions.append(orderButton('Preparar', order, editOrder, 'prepare-action'));
   }
-  if (canRetryNotice(order)) actions.append(orderButton('Reintentar aviso', order, retryNotice, 'notice-action'));
   // Un pedido enviado ya es parte de la gestión comercial: solo se elimina seleccionándolo a propósito.
-  if (!order.despachado_en) {
-    const deleteAction = orderButton('Eliminar', order, target => confirmDeletion([target]), 'ghost delete-action');
-    deleteAction.setAttribute('aria-haspopup', 'dialog');
-    actions.append(deleteAction);
-  }
+  if (!order.despachado_en) more.push({ label: 'Eliminar pedido', run: target => confirmDeletion([target]), danger: true });
+  if (more.length) actions.append(rowMenu(order, more));
   action.append(actions);
   return row;
 }
+
+// Menú «Más acciones» de cada fila. Solo uno abierto a la vez; se cierra con Escape, al tocar fuera o al elegir.
+let openMenu = null;
+
+function closeRowMenu(returnFocus = false) {
+  if (!openMenu) return;
+  const { trigger, list } = openMenu;
+  openMenu = null;
+  list.hidden = true;
+  list.classList.remove('opens-up');
+  trigger.setAttribute('aria-expanded', 'false');
+  if (returnFocus && trigger.isConnected) trigger.focus({ preventScroll: true });
+}
+
+function rowMenu(order, items) {
+  const reference = order.numero_pedido ?? order.codigo;
+  const wrapper = document.createElement('div');
+  wrapper.className = 'row-menu';
+  const trigger = document.createElement('button');
+  trigger.type = 'button';
+  trigger.className = 'icon-button row-menu-trigger';
+  trigger.title = 'Más acciones';
+  trigger.setAttribute('aria-label', `Más acciones para ${reference}`);
+  trigger.setAttribute('aria-haspopup', 'menu');
+  trigger.setAttribute('aria-expanded', 'false');
+  const dots = document.createElement('i');
+  dots.className = 'icon dots-icon';
+  dots.setAttribute('aria-hidden', 'true');
+  trigger.append(dots);
+  const list = document.createElement('div');
+  list.className = 'row-menu-list';
+  list.id = `menu-${order.codigo}`;
+  list.setAttribute('role', 'menu');
+  list.setAttribute('aria-label', `Acciones para ${reference}`);
+  list.hidden = true;
+  trigger.setAttribute('aria-controls', list.id);
+  items.forEach((item, index) => {
+    if (item.danger && index > 0) {
+      const separator = document.createElement('div');
+      separator.setAttribute('role', 'separator');
+      list.append(separator);
+    }
+    const option = document.createElement('button');
+    option.type = 'button';
+    option.tabIndex = -1;
+    option.setAttribute('role', 'menuitem');
+    if (item.danger) {
+      option.className = 'danger-item';
+      option.setAttribute('aria-haspopup', 'dialog');
+    }
+    option.textContent = item.label;
+    option.addEventListener('click', event => {
+      closeRowMenu();
+      item.run(order, event);
+    });
+    list.append(option);
+  });
+  const options = () => [...list.querySelectorAll('[role="menuitem"]')];
+  const open = focusLast => {
+    closeRowMenu();
+    list.hidden = false;
+    // Si no cabe debajo (últimas filas o barra del lote), se abre hacia arriba.
+    const space = window.innerHeight - trigger.getBoundingClientRect().bottom;
+    list.classList.toggle('opens-up', space < list.offsetHeight + 96);
+    trigger.setAttribute('aria-expanded', 'true');
+    openMenu = { trigger, list };
+    const choices = options();
+    choices[focusLast ? choices.length - 1 : 0].focus({ preventScroll: true });
+  };
+  trigger.addEventListener('click', () => {
+    if (openMenu?.trigger === trigger) closeRowMenu();
+    else open(false);
+  });
+  trigger.addEventListener('keydown', event => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    open(event.key === 'ArrowUp');
+  });
+  list.addEventListener('keydown', event => {
+    const choices = options();
+    const index = choices.indexOf(document.activeElement);
+    const moves = { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: choices.length - 1 };
+    if (event.key in moves) {
+      event.preventDefault();
+      choices[(moves[event.key] + choices.length) % choices.length].focus();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      closeRowMenu(true);
+    } else if (event.key === 'Tab') {
+      closeRowMenu();
+    }
+  });
+  wrapper.append(trigger, list);
+  return wrapper;
+}
+
+document.addEventListener('pointerdown', event => {
+  if (openMenu && !openMenu.list.parentElement.contains(event.target)) closeRowMenu();
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && openMenu) closeRowMenu(true);
+});
 
 function clearOrders() {
   orders.clear();
@@ -707,9 +854,9 @@ function confirmShipment(order) {
   shipment = order;
   const sent = Boolean(order.despachado_en);
   byId('codigo-despacho').textContent = order.numero_pedido ?? order.codigo;
-  byId('titulo-despacho').textContent = sent ? 'Volver a confirmar envío' : 'Marcar como enviado';
+  byId('titulo-despacho').textContent = sent ? 'Reconfirmar envío' : 'Marcar como enviado';
   byId('detalle-despacho').textContent = sent
-    ? 'Se abrirá otra vez el chat del destinatario con el mensaje listo para enviar.'
+    ? 'Se abrirá WhatsApp otra vez con el mensaje listo para enviar.'
     : 'Confirma que entregaste este pedido a Shalom. Se abrirá WhatsApp con el mensaje listo para enviar.';
   shipmentSave.textContent = sent ? 'Abrir WhatsApp' : 'Confirmar envío';
   status('error-despacho');
@@ -797,13 +944,13 @@ function manualChat(order) {
 function updateManualProgress() {
   const total = manualList.children.length;
   const opened = manualList.querySelectorAll('li[data-estado="abierto"]').length;
-  manualProgress.textContent = `${opened} de ${total} ${total === 1 ? 'chat abierto' : 'chats abiertos'}`;
+  manualProgress.textContent = `${opened} de ${total} ${total === 1 ? 'listo' : 'listos'}`;
 }
 
 async function recordManualNotice(codigo, item, state) {
   item.dataset.estado = 'abierto';
   state.classList.remove('error');
-  state.textContent = 'Chat abierto';
+  state.textContent = 'Listo';
   updateManualProgress();
   [...manualList.children].find(next => next.dataset.estado !== 'abierto')?.querySelector('a').focus();
   try {
@@ -812,7 +959,7 @@ async function recordManualNotice(codigo, item, state) {
   } catch (error) {
     if (error.status === 401) return setLogin('La sesión venció. Vuelve a ingresar.');
     state.classList.add('error');
-    state.textContent = `El chat se abrió, pero el panel no lo registró: ${error.message}`;
+    state.textContent = `WhatsApp se abrió, pero el panel no registró la confirmación: ${error.message}`;
   }
 }
 
@@ -826,10 +973,10 @@ function manualItem(order) {
   phone.textContent = `Cel. ${order.celular.replace(/^(\d{3})(\d{3})(\d{3})$/, '$1 $2 $3')}`;
   const state = document.createElement('small');
   state.className = 'manual-notice-state';
-  state.textContent = order.whatsapp_preparado_en ? 'Su chat ya se abrió antes' : noticeLabels.get(order.aviso_whatsapp) ?? '';
+  state.textContent = order.whatsapp_preparado_en ? '' : noticeLabels.get(order.aviso_whatsapp) ?? '';
   info.append(title, phone, state);
   const link = document.createElement('a');
-  link.className = 'button primary';
+  link.className = 'button whatsapp-open';
   link.href = manualChat(order);
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
@@ -954,6 +1101,11 @@ refresh.addEventListener('click', () => {
 retryOrders.addEventListener('click', () => {
   if (loadFailure) void loadOrders(loadFailure.target, loadFailure.change);
 });
+// En el celular el texto guía completo no entra en el buscador: se usa uno corto para que no se vea cortado.
+const narrowSearch = matchMedia('(max-width: 46rem)');
+const updateSearchHint = () => { search.placeholder = narrowSearch.matches ? 'Pedido, DNI o celular' : 'Pedido, agencia, celular o DNI'; };
+narrowSearch.addEventListener('change', updateSearchHint);
+updateSearchHint();
 search.addEventListener('input', () => {
   clearTimeout(filterTimer);
   updateFilterControls();
@@ -1078,7 +1230,7 @@ shipmentSave.addEventListener('click', async () => {
     const { pedido, enlace_whatsapp } = await api('despacho', { method: 'PATCH', body: JSON.stringify({ codigo }) });
     shipmentDialog.close();
     updateOrder(pedido);
-    status('estado-panel', `${pedido.numero_pedido ?? codigo} · Chat de WhatsApp abierto con el mensaje listo.`);
+    status('estado-panel', `${pedido.numero_pedido ?? codigo} · Envío confirmado. Se abrió WhatsApp con el mensaje listo para enviar.`);
     if (chat && !chat.closed) chat.location.replace(enlace_whatsapp);
     else window.location.assign(enlace_whatsapp);
   } catch (error) {

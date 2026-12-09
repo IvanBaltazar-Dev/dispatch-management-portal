@@ -61,7 +61,10 @@
 
     <section id="panel" class="container workspace" aria-labelledby="titulo-panel" hidden>
       <header class="workspace-heading">
-        <h1 id="titulo-panel">Pedidos de despacho</h1>
+        <div class="workspace-title">
+          <p class="workspace-carrier"><img src="/shalom-logo.svg" width="225" height="23" alt="Envíos con Shalom"></p>
+          <h1 id="titulo-panel">Pedidos de despacho</h1>
+        </div>
         <button id="actualizar" type="button" class="button secondary refresh-trigger" aria-busy="false"><i class="icon refresh-icon" aria-hidden="true"></i>Actualizar</button>
       </header>
 
@@ -94,7 +97,6 @@
               <option value="aereo">Aéreo</option>
               <option value="terrestre">Terrestre</option>
             </select>
-            <button id="limpiar-filtros" type="button" class="button ghost" hidden>Limpiar filtros</button>
           </form>
         </div>
         <div class="date-toolbar">
@@ -106,7 +108,8 @@
               <button id="abrir-rango" type="button" data-period="rango" aria-controls="filtro-rango" aria-expanded="false" aria-pressed="false">Rango de fechas</button>
             </div>
             <span id="rango-aplicado" class="range-summary" hidden></span>
-            <button id="limpiar-fecha" class="button ghost" type="button" hidden>Quitar fecha</button>
+            <button id="limpiar-fecha" class="button clear-action" type="button" hidden>Quitar fecha</button>
+            <button id="limpiar-filtros" type="button" class="button clear-action" hidden>Limpiar filtros</button>
           </div>
           <form id="filtro-rango" class="date-range" aria-label="Rango de fechas" hidden>
             <div><label for="fecha-desde" class="field">Desde</label><input id="fecha-desde" type="date" min="0001-01-01" max="9999-12-31" required></div>
@@ -133,13 +136,13 @@
           <div id="acciones-lote" class="batch-actions" role="group" aria-label="Acciones para pedidos seleccionados" hidden>
             <div class="batch-selection">
               <span id="seleccion-lote" role="status"><strong id="cantidad-seleccionada"></strong> <span id="texto-seleccion"></span></span>
-              <button id="limpiar-lote" class="button ghost" type="button"><i class="icon close-icon" aria-hidden="true"></i>Deseleccionar</button>
+              <button id="limpiar-lote" class="button clear-action" type="button">Deseleccionar</button>
             </div>
             <div class="batch-controls">
               <button id="preparar-lote" class="button batch-prepare" type="button"><i class="icon box-icon" aria-hidden="true"></i><span>Preparar lote</span></button>
-              <button id="exportar" class="button primary" type="button" aria-haspopup="dialog" aria-controls="revision-excel" hidden><i class="icon download-icon" aria-hidden="true"></i><span>Exportar Excel</span></button>
+              <button id="exportar" class="button batch-excel" type="button" aria-haspopup="dialog" aria-controls="revision-excel" hidden><i class="excel-mark" aria-hidden="true"></i><span>Exportar Excel</span></button>
               <button id="enviar-lote" class="button batch-send" type="button"><i class="icon check-icon" aria-hidden="true"></i><span>Marcar enviados</span></button>
-              <button id="avisar-lote" class="button batch-notify" type="button" aria-haspopup="dialog" aria-controls="avisos-manuales" hidden><i class="icon check-icon" aria-hidden="true"></i><span>Volver a confirmar envío</span></button>
+              <button id="confirmar-lote" class="button batch-notify" type="button" aria-haspopup="dialog" aria-controls="avisos-manuales" hidden><i class="icon check-icon" aria-hidden="true"></i><span>Reconfirmar envío</span></button>
               <button id="notificar-lote" class="button batch-notify" type="button" aria-haspopup="dialog" aria-controls="lote-pedidos" hidden><i class="icon check-icon" aria-hidden="true"></i><span>Notificar por WhatsApp</span></button>
               <button id="eliminar-lote" class="button ghost delete-action" type="button" aria-haspopup="dialog" aria-controls="confirmar-eliminacion">Eliminar seleccionados</button>
             </div>
@@ -245,7 +248,7 @@
     </dialog>
     <dialog id="avisos-manuales" class="dispatch-dialog manual-notices" aria-labelledby="titulo-avisos" aria-describedby="detalle-avisos">
       <header class="editor-header">
-        <div class="editor-copy"><p id="conteo-avisos" class="order-reference"></p><h2 id="titulo-avisos">Confirmar envío por WhatsApp</h2></div>
+        <div class="editor-copy"><p id="conteo-avisos" class="order-reference"></p><h2 id="titulo-avisos">Enviar mensaje por WhatsApp</h2></div>
       </header>
       <div class="editor-body">
         <p id="detalle-avisos">Toca «Abrir WhatsApp» en cada pedido y envía el mensaje. Al volver al panel, sigue con el siguiente.</p>
@@ -275,18 +278,20 @@
         </header>
         <div class="editor-body">
           <p id="instruccion-lote" class="batch-instruction"></p>
+          <ul id="totales-lote" class="batch-totals" role="list" aria-label="Resumen del lote" hidden></ul>
           <label id="opcion-aviso-lote" class="batch-notice-option" hidden>
             <input id="avisar-lote" type="checkbox" checked>
             <span id="texto-aviso-lote"></span>
           </label>
-          <div id="opciones-lote" class="batch-shortcuts">
+          <div id="opciones-lote" class="batch-shortcuts" role="group" aria-labelledby="titulo-opciones-lote">
+            <p id="titulo-opciones-lote" class="batch-shortcuts-title">Cambiar en todos los pedidos</p>
             <div class="batch-shortcut">
-              <label class="field" for="tipo-lote">Tamaño para todo el lote</label>
+              <label class="field" for="tipo-lote">Tamaño <span>(primer paquete de cada pedido)</span></label>
               <select id="tipo-lote"><option value="">Selecciona un tamaño</option></select>
               <button id="aplicar-tipo-lote" class="button secondary" type="button" aria-label="Aplicar tamaño al primer grupo de cada pedido" title="Cambia el primer tamaño de cada pedido" disabled>Aplicar</button>
             </div>
             <div class="batch-shortcut">
-              <label class="field" for="declaracion-lote">Declaración jurada para todo el lote</label>
+              <label class="field" for="declaracion-lote">Declaración jurada <span>(todos los paquetes)</span></label>
               <select id="declaracion-lote"><option value="">Selecciona una categoría</option></select>
               <button id="aplicar-declaracion-lote" class="button secondary" type="button" aria-label="Aplicar declaración a todos los bultos" title="Cambia la categoría de todos los grupos del lote" disabled>Aplicar</button>
             </div>
@@ -364,15 +369,16 @@
       <div class="package-line"><fieldset class="batch-fields">
         <legend class="sr-only"></legend>
         <div class="batch-main-fields">
-          <label class="field">Tamaño<select name="mercaderia" required><option value="">Selecciona un tamaño</option></select></label>
-          <label class="field">Bultos<input name="cantidad" type="number" min="1" max="2147483647" step="1" inputmode="numeric" value="1" required></label>
-          <label class="field batch-declaration-field">Declaración jurada
+          <label class="field batch-type-field"><span class="field-name">Tamaño</span><select name="mercaderia" required><option value="">Selecciona un tamaño</option></select></label>
+          <label class="field batch-quantity-field"><span class="field-name">Bultos</span><input name="cantidad" type="number" min="1" max="2147483647" step="1" inputmode="numeric" value="1" required></label>
+          <label class="field batch-declaration-field"><span class="field-name">Declaración jurada</span>
             <select name="declaracion" required><option value="">Selecciona una categoría</option></select>
           </label>
-          <div class="batch-line-actions">
-            <button class="button batch-measure-toggle" type="button" aria-expanded="false">Medidas<i class="control-chevron" aria-hidden="true"></i></button>
-            <button class="icon-button remove-package" type="button" aria-label="Quitar grupo de bultos" title="Quitar grupo de bultos" hidden><i class="icon close-icon" aria-hidden="true"></i></button>
+          <div class="batch-measure-field">
+            <span class="field-name" aria-hidden="true">Medidas</span>
+            <button class="button batch-measure-toggle" type="button" aria-expanded="false" title="Cambiar las medidas de este paquete"><span class="sr-only">Medidas: </span><span class="measure-summary">Sin tamaño</span><i class="control-chevron" aria-hidden="true"></i></button>
           </div>
+          <button class="icon-button remove-package" type="button" aria-label="Quitar grupo de bultos" title="Quitar grupo de bultos" hidden><i class="icon close-icon" aria-hidden="true"></i></button>
         </div>
         <div class="custom-measures batch-custom" hidden>
           <label class="field">Alto <span>cm</span><input name="alto" type="number" min="0.1" step="0.1" inputmode="decimal" disabled required></label>

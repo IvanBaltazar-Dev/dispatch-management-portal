@@ -1,17 +1,6 @@
-import { createPackagePreview } from './paquete-3d.js';
 import { declarationForEditing } from './preparacion.js';
 
 const format = new Intl.NumberFormat('es-PE', { maximumFractionDigits: 2 });
-const previews = new WeakMap();
-const observer = new IntersectionObserver(changes => {
-  for (const change of changes) {
-    const entry = previews.get(change.target);
-    if (!change.isIntersecting || !entry?.metrics) continue;
-    observer.unobserve(change.target);
-    entry.draw = createPackagePreview(change.target, { compact: true });
-    entry.draw(entry.metrics);
-  }
-});
 
 export function showPackageMeasures(values) {
   return values.map((value, index) => index < 3 ? Number((value * 100).toFixed(8)) : value);
@@ -25,38 +14,15 @@ export function fillEmptyMeasures(inputs, source) {
   });
 }
 
-function appendPreview(line, catalog) {
-  const figure = document.createElement('figure');
-  figure.className = 'batch-inline-preview';
-  figure.setAttribute('aria-label', 'Medidas del bulto');
-  const canvas = document.createElement('canvas');
-  canvas.setAttribute('aria-hidden', 'true');
-  const caption = document.createElement('figcaption');
-  figure.append(canvas, caption);
-  line.append(figure);
-  const entry = { metrics: null, draw: null };
-  previews.set(canvas, entry);
-  return {
-    update({ mercaderia, medidas }) {
-      const source = medidas ?? catalog.medidas[mercaderia];
-      const metrics = source ? showPackageMeasures(source) : [];
-      const valid = metrics.length === 4 && metrics.every((value, index) =>
-        Number.isFinite(value) && (index === 3 ? value >= 0 : value > 0));
-      figure.hidden = !valid;
-      entry.metrics = valid ? metrics : null;
-      caption.textContent = valid
-        ? `${metrics.slice(0, 3).map(value => format.format(value)).join(' × ')} cm · ${format.format(metrics[3])} kg`
-        : '';
-      if (!valid) return;
-      if (entry.draw) entry.draw(metrics);
-      else observer.observe(canvas);
-    },
-    dispose() {
-      observer.unobserve(canvas);
-      previews.delete(canvas);
-      entry.draw?.dispose?.();
-    },
-  };
+// Medidas en una línea («30 × 30 × 12 cm · 2 kg»): las personalizadas o, si no hay, las del tamaño elegido.
+// Devuelve '' si faltan datos.
+function measureText({ mercaderia, medidas }, catalog) {
+  const source = medidas ?? catalog.medidas[mercaderia];
+  const metrics = source ? showPackageMeasures(source) : [];
+  const valid = metrics.length === 4 && metrics.every((value, index) =>
+    Number.isFinite(value) && (index === 3 ? value >= 0 : value > 0));
+  if (!valid) return '';
+  return `${metrics.slice(0, 3).map(value => format.format(value)).join(' × ')} cm · ${format.format(metrics[3])} kg`;
 }
 
 export function createPackageList(host, catalog, reference) {
@@ -67,17 +33,27 @@ export function createPackageList(host, catalog, reference) {
     if (readOnly) {
       const summary = document.createElement('div');
       summary.className = 'package-line package-readonly';
+      const tile = document.createElement('span');
+      tile.className = 'package-tile';
+      tile.innerHTML = '<i class="icon box-icon" aria-hidden="true"></i>';
       const description = document.createElement('p');
-      description.textContent = `${bundle.mercaderia} · ${bundle.cantidad} ${bundle.cantidad === 1 ? 'bulto' : 'bultos'}`;
+      const type = document.createElement('strong');
+      type.textContent = bundle.mercaderia;
+      description.append(type, ` · ${bundle.cantidad} ${bundle.cantidad === 1 ? 'bulto' : 'bultos'}`);
       const declaration = document.createElement('small');
       declaration.className = 'readonly-declaration';
-      declaration.textContent = bundle.declaracion || 'Declaración jurada pendiente';
+      declaration.innerHTML = '<i class="icon tag-icon" aria-hidden="true"></i>';
+      declaration.append(bundle.declaracion || 'Declaración jurada pendiente');
       description.append(declaration);
-      summary.append(description);
-      const preview = appendPreview(summary, catalog);
+      const measures = document.createElement('span');
+      measures.className = 'package-measures';
+      const size = measureText(bundle, catalog);
+      measures.hidden = !size;
+      measures.innerHTML = '<i class="icon ruler-icon" aria-hidden="true"></i>';
+      measures.append(size);
+      summary.append(tile, description, measures);
       host.append(summary);
-      preview.update(bundle);
-      entries.push({ line: summary, preview, read: () => bundle });
+      entries.push({ line: summary, read: () => bundle });
       return;
     }
 
@@ -89,6 +65,7 @@ export function createPackageList(host, catalog, reference) {
     const dimensions = [...custom.querySelectorAll('input')];
     const toggle = line.querySelector('.batch-measure-toggle');
     const remove = line.querySelector('.remove-package');
+    const summary = toggle.querySelector('.measure-summary');
     line.querySelector('legend').textContent = `Bultos de ${reference}`;
     for (const field of line.querySelectorAll('[name]')) field.removeAttribute('name');
     type.append(...catalog.mercaderias.map(value => new Option(value, value)));
@@ -96,7 +73,6 @@ export function createPackageList(host, catalog, reference) {
     declaration.append(...catalog.declaraciones.map(value => new Option(value, value)));
     declaration.value = declarationForEditing(catalog, bundle);
     quantity.value = bundle.cantidad ?? 1;
-    const preview = appendPreview(line, catalog);
 
     const read = () => ({
       mercaderia: type.value,
@@ -104,7 +80,11 @@ export function createPackageList(host, catalog, reference) {
       medidas: custom.hidden ? null : dimensions.map((input, index) => input.valueAsNumber / (index < 3 ? 100 : 1)),
       declaracion: declaration.value,
     });
-    const update = () => preview.update(read());
+    const update = () => {
+      const current = read();
+      summary.textContent = measureText(current, catalog)
+        || (!current.mercaderia ? 'Elige un tamaño' : custom.hidden ? 'Sin medidas' : 'Completa las medidas');
+    };
     function updateType() {
       if (!custom.hidden) fillEmptyMeasures(dimensions, catalog.medidas[type.value]);
       update();
@@ -116,13 +96,12 @@ export function createPackageList(host, catalog, reference) {
       if (enabled) fillEmptyMeasures(dimensions, source);
       update();
     }
-    const entry = { line, type, declaration, preview, read, updateType };
+    const entry = { line, type, declaration, read, updateType };
     remove.hidden = !removable;
     remove.addEventListener('click', () => {
       const index = entries.indexOf(entry);
       entries[index === 0 ? 1 : index - 1]?.type?.focus();
       entries.splice(index, 1);
-      preview.dispose();
       line.remove();
     });
     toggle.addEventListener('click', () => toggleMeasures(custom.hidden));
@@ -148,10 +127,7 @@ export function createPackageList(host, catalog, reference) {
       first.updateType();
     },
     dispose() {
-      for (const { line, preview } of entries) {
-        preview.dispose();
-        line.remove();
-      }
+      for (const { line } of entries) line.remove();
       entries.length = 0;
     },
   };

@@ -82,9 +82,9 @@ Ejecuta `setup/generar-acceso-panel.ps1` en PowerShell y registra el resultado `
 
 ## Aviso de despacho por WhatsApp
 
-Al confirmar un envío individual, el panel guarda el despacho y abre WhatsApp en el chat del celular registrado, con el mensaje escrito. El asesor pulsa **Enviar** en WhatsApp. El panel guarda el estado **Chat abierto** y permite abrir el mismo mensaje con **Volver a confirmar envío**.
+Al confirmar un envío individual, el panel guarda el despacho y abre WhatsApp en el chat del celular registrado, con el mensaje escrito. El asesor pulsa **Enviar** en WhatsApp. Pasar por **Confirmar envío** ya cuenta como confirmación: el pedido queda en el paso **Enviado** y no se muestran estados de WhatsApp aparte. Para abrir otra vez el mismo mensaje está **Reconfirmar envío**.
 
-Los pedidos enviados que aún no tienen aviso muestran **Falta avisar**. Para avisar varios a la vez, selecciónalos y pulsa **Volver a confirmar envío (N)**: el panel lista sus chats y cada toque abre WhatsApp con el mensaje listo. Al marcar un lote como enviado, esa lista se abre sola con los pedidos que aún no tienen aviso.
+Para varios pedidos a la vez, selecciónalos y pulsa **Reconfirmar envío (N)**: el panel los lista y cada toque abre WhatsApp con el mensaje listo. Al marcar un lote como enviado, esa lista se abre sola con los pedidos del lote.
 
 ### Aviso automático de envíos en lote (WhatsApp Cloud API)
 
@@ -95,7 +95,7 @@ El aviso automático está **apagado por defecto** y se controla con dos interru
 | `YIWU_WHATSAPP_BATCH_ENABLED` | Variables de Pages | El panel muestra la casilla **Avisar por WhatsApp** al marcar enviados y el botón **Notificar por WhatsApp** para reenviar. |
 | `WA_SHIPMENT_ENABLED` | `avisos-whatsapp/wrangler.jsonc` | El Worker procesa la cola cada minuto y envía la plantilla. |
 
-Mientras ambos estén apagados, el panel funciona igual que el flujo manual: **Marcar enviado** registra la entrega a Shalom, no programa avisos y **Volver a confirmar envío** abre WhatsApp con el mensaje escrito para todos los pedidos.
+Mientras ambos estén apagados, el panel funciona igual que el flujo manual: **Marcar enviado** registra la entrega a Shalom, no programa avisos y **Reconfirmar envío** abre WhatsApp con el mensaje escrito para todos los pedidos.
 
 Un pedido solo recibe el aviso automático si cumple tres condiciones:
 

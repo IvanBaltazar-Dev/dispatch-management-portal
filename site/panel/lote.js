@@ -3,12 +3,21 @@ import { declarationForEditing, packagesOf } from './preparacion.js';
 
 const byId = id => document.getElementById(id);
 const actions = {
-  preparar: ['Editar preparación del lote', 'Indica el tamaño, la cantidad y el contenido de cada grupo de bultos.', 'Guardar preparación', 'Guardando…'],
+  preparar: ['Editar preparación del lote', 'Revisa el tamaño, los bultos y la declaración jurada de cada pedido.', 'Guardar preparación', 'Guardando…'],
   enviar: ['Marcar lote como enviado', 'Confirma que estos pedidos ya fueron entregados a Shalom.', 'Confirmar envíos', 'Registrando…'],
   notificar: ['Notificar por WhatsApp', 'Se enviará el aviso automático a estos pedidos autorizados que aún no lo recibieron.', 'Programar avisos', 'Programando…'],
 };
 // La vista de reenvío usa el mismo arte que la de envío.
 const views = { preparar: 'preparar', enviar: 'enviar', notificar: 'enviar' };
+
+function iconText(icon, text) {
+  const item = document.createElement('span');
+  const mark = document.createElement('i');
+  mark.className = `icon ${icon}-icon`;
+  mark.setAttribute('aria-hidden', 'true');
+  item.append(mark, text);
+  return item;
+}
 
 export function createBatchEditor(save) {
   const dialog = byId('lote-pedidos');
@@ -47,7 +56,13 @@ export function createBatchEditor(save) {
     const code = document.createElement('strong');
     code.textContent = order.numero_pedido ?? order.codigo;
     const details = document.createElement('span');
-    details.textContent = `${order.nombre} · ${order.agencia}`;
+    details.className = 'batch-order-details';
+    details.append(iconText('person', order.nombre), iconText('pin', order.agencia));
+    const via = document.createElement('span');
+    via.className = 'order-modality';
+    via.dataset.via = order.via_shalom === 'aereo' ? 'aereo' : 'terrestre';
+    via.textContent = order.via_shalom === 'aereo' ? 'Aéreo' : 'Terrestre';
+    details.append(via);
     const host = document.createElement('div');
     host.className = 'package-groups';
     const groups = createPackageList(host, catalog, order.codigo);
@@ -58,7 +73,7 @@ export function createBatchEditor(save) {
     } else {
       const add = document.createElement('button');
       add.type = 'button';
-      add.className = 'button add-package';
+      add.className = 'button secondary add-package';
       const plus = document.createElement('i');
       plus.className = 'icon plus-icon';
       plus.setAttribute('aria-hidden', 'true');
@@ -71,6 +86,30 @@ export function createBatchEditor(save) {
       for (const bundle of others) groups.add(bundle);
     }
     return { order, row, groups };
+  }
+
+  // Totales del lote (pedidos, bultos y aéreos) para revisar de un vistazo antes de confirmar.
+  function renderTotals(orders) {
+    const totals = byId('totales-lote');
+    totals.hidden = action === 'preparar';
+    if (totals.hidden) return totals.replaceChildren();
+    const units = orders.reduce((sum, order) => sum + packagesOf(order).reduce((count, bundle) => count + bundle.cantidad, 0), 0);
+    const aerial = orders.filter(order => order.via_shalom === 'aereo').length;
+    const items = [
+      ['check', orders.length, orders.length === 1 ? 'pedido' : 'pedidos'],
+      ['box', units, units === 1 ? 'bulto' : 'bultos'],
+      ...(aerial ? [['plane', aerial, aerial === 1 ? 'aéreo' : 'aéreos']] : []),
+    ];
+    totals.replaceChildren(...items.map(([icon, value, label]) => {
+      const item = document.createElement('li');
+      const mark = document.createElement('i');
+      mark.className = `icon ${icon}-icon`;
+      mark.setAttribute('aria-hidden', 'true');
+      const number = document.createElement('strong');
+      number.textContent = value;
+      item.append(mark, number, ` ${label}`);
+      return item;
+    }));
   }
 
   function updateCount() {
@@ -174,6 +213,7 @@ export function createBatchEditor(save) {
       entries.forEach(removeEntry);
       entries = orders.map(renderEntry);
       list.replaceChildren(...entries.map(entry => entry.row));
+      renderTotals(orders);
       updateCount();
       setNotice();
       setBusy(false);
