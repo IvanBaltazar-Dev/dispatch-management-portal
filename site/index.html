@@ -5,173 +5,203 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#0f2a1c">
   <meta http-equiv="Content-Security-Policy" content="form-action 'none'; connect-src 'self'; base-uri 'none'; object-src 'none'">
   <title>Datos de envío Shalom | YIWU Center</title>
-  <link rel="icon" href="yiwu-logo.jpg">
-  <link rel="preload" href="manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="icon" href="/panel/yiwu-icono-64.png" type="image/png">
+  <link rel="preload" href="/panel/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="formulario.css">
   <script src="yiwu-agencias-shalom.js" defer></script>
   <script src="formulario.js" type="module"></script>
 </head>
 <body>
-  <header class="site-header">
-    <div class="container header-inner">
-      <div class="brand">
-        <img src="yiwu-logo.jpg" alt="" width="42" height="42">
-        <strong>YIWU <span>Center</span></strong>
-      </div>
-      <a class="header-channel" href="https://wa.me/51965266663?text=Hola%2C%20necesito%20ayuda%20con%20el%20formulario%20de%20env%C3%ADo%20de%20YIWU%20Center." target="_blank" rel="noopener noreferrer"><i class="icon icon-chat" aria-hidden="true"></i><span>Ayuda por WhatsApp</span></a>
-    </div>
-  </header>
-
-  <main class="container">
-    <section class="hero" aria-labelledby="titulo-formulario">
-      <div class="hero-image" aria-hidden="true">
-        <img src="hero-despacho-yiwu.jpg" alt="" fetchpriority="high">
-      </div>
-      <div class="hero-content">
-        <div class="hero-carrier">
-          <img src="shalom-logo.svg" alt="Shalom" width="132" height="14">
-          <span>Recojo en agencia</span>
+  <div class="label-dock" aria-hidden="true"><span class="dock-pips"><i data-dato="agencia"></i><i data-dato="nombre"></i><i data-dato="documento"></i><i data-dato="celular"></i></span><span class="dock-text">Tu etiqueta · 0 de 4 datos</span></div>
+  <div class="shell">
+    <div class="visual">
+      <picture class="visual-media">
+        <source type="image/webp" srcset="/panel/almacen-800.webp 800w, /panel/almacen-1280.webp 1280w" sizes="(max-width: 56rem) 50vw, 55vw">
+        <img class="visual-photo" src="/panel/almacen.jpg" width="1280" height="853" alt="" decoding="async">
+      </picture>
+      <span class="visual-tint" aria-hidden="true"></span>
+      <header class="visual-bar">
+        <img class="visual-logo" src="/panel/yiwu-logo-192.webp" width="192" height="192" alt="">
+        <div class="visual-brand">
+          <p class="visual-name">YIWU Center</p>
+          <p class="visual-place"><span class="place-city">Lima <i aria-hidden="true"></i> Perú</span><span class="place-rule" aria-hidden="true"></span><span>Datos de envío</span></p>
         </div>
-        <h1 id="titulo-formulario">Datos de envío</h1>
-        <p>Elige tu agencia y prepara el mensaje para tu asesor.</p>
+      </header>
+
+      <div class="visual-stage" aria-hidden="true">
+        <div class="stage-tilt">
+          <p class="parcel-count"><i></i><span id="etiqueta-cuenta">Tu etiqueta · 0 de 4 datos</span></p>
+          <div class="parcel">
+            <span class="parcel-top"></span>
+            <span class="parcel-side"></span>
+            <div class="parcel-front">
+              <div id="etiqueta" class="ship-label">
+                <div class="label-head">
+                  <img src="/panel/yiwu-logo-192.webp" width="192" height="192" alt="">
+                  <span class="label-brand">YIWU Center</span>
+                  <span class="label-code"></span>
+                </div>
+                <div class="label-block">
+                  <p class="label-key">Recoge</p>
+                  <p class="label-value"><span data-etiqueta="nombre" data-vacio="Nombre de quien recoge"></span></p>
+                  <p class="label-sub"><span data-etiqueta="documento" data-vacio="Documento"></span><span class="label-dot"></span><span data-etiqueta="celular" data-vacio="Celular"></span></p>
+                </div>
+                <div class="label-block">
+                  <p class="label-key">Agencia Shalom</p>
+                  <p class="label-value"><span data-etiqueta="agencia" data-vacio="Elige tu agencia"></span></p>
+                  <p class="label-sub label-street"><span data-etiqueta="direccion" data-vacio="Dirección de la agencia"></span></p>
+                  <p class="label-sub"><span data-etiqueta="lugar" data-vacio="Ciudad · Departamento"></span><span class="label-mode" data-etiqueta="modalidad" data-vacio=""></span></p>
+                </div>
+                <span class="label-stamp">Lista</span>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
-    </section>
 
-    <noscript><p class="notice">Activa JavaScript o pide ayuda a tu asesor para elegir una agencia.</p></noscript>
+      <footer class="visual-foot">
+        <span>Envíos con</span>
+        <img src="/shalom-logo.svg" width="225" height="23" alt="Shalom">
+        <span class="visual-reach">Agencias en todo el Perú</span>
+      </footer>
+    </div>
 
-    <form id="despacho" autocomplete="off" hidden>
-      <div class="form-grid">
-        <section class="card carrier-card" aria-labelledby="titulo-agencia">
-          <div class="card-heading">
-            <span class="card-icon" aria-hidden="true"><i class="icon icon-pin"></i></span>
-            <h2 id="titulo-agencia">Agencia de destino</h2>
-          </div>
+    <div class="main-col">
+      <header class="main-bar">
+        <p class="main-tag"><i aria-hidden="true"></i>Recojo en agencia</p>
+        <a class="header-channel" aria-label="Ayuda por WhatsApp" href="https://wa.me/51965266663?text=Hola%2C%20necesito%20ayuda%20con%20el%20formulario%20de%20env%C3%ADo%20de%20YIWU%20Center." target="_blank" rel="noopener noreferrer"><i class="icon chat-icon" aria-hidden="true"></i><span>Ayuda<span class="channel-long"> por WhatsApp</span></span></a>
+      </header>
 
-          <div id="buscador">
-            <label for="busqueda">Ciudad, distrito o agencia</label>
-            <div class="search-field">
-              <i class="icon icon-search" aria-hidden="true"></i>
-              <input id="busqueda" type="search" placeholder="Ej. Huancayo" spellcheck="false"
-                     aria-describedby="estado-busqueda" aria-controls="resultados" enterkeyhint="search">
+      <main class="main-content">
+        <h1 id="titulo-formulario" class="greeting">Datos de envío</h1>
+        <p class="lead">Elige la agencia y quién recoge. Tu etiqueta se llena sola.</p>
+
+        <noscript><p class="notice">Activa JavaScript o pide ayuda a tu asesor para elegir una agencia.</p></noscript>
+
+        <form id="despacho" autocomplete="off" hidden>
+          <section id="paso-agencia" class="step" aria-labelledby="titulo-agencia">
+            <h2 id="titulo-agencia" class="step-title"><span class="step-mark" aria-hidden="true"><b>1</b><i class="icon check-icon"></i></span>Agencia de destino</h2>
+
+            <div id="buscador">
+              <label class="field" for="busqueda">Ciudad, distrito o agencia</label>
+              <div class="search-field">
+                <i class="icon search-icon" aria-hidden="true"></i>
+                <input id="busqueda" type="search" placeholder="Ej. Huancayo" spellcheck="false"
+                       aria-describedby="estado-busqueda" aria-controls="resultados" enterkeyhint="search">
+              </div>
+              <div class="search-meta">
+                <p id="estado-busqueda" class="hint" role="status">Escribe al menos 2 caracteres.</p>
+                <span id="ayuda-desplazamiento" class="scroll-hint" hidden>Desplázate para ver más</span>
+              </div>
+              <ul id="resultados" class="agency-results" tabindex="0" aria-label="Agencias encontradas" hidden></ul>
             </div>
-            <div class="search-meta">
-              <p id="estado-busqueda" class="hint" role="status">Escribe al menos 2 caracteres.</p>
-              <span id="ayuda-desplazamiento" class="scroll-hint" hidden>Desplázate para ver más</span>
-            </div>
-            <ul id="resultados" class="agency-results" tabindex="0" aria-label="Agencias encontradas" hidden></ul>
-          </div>
 
-          <div id="agencia-elegida" class="selected-agency" role="group" aria-labelledby="agencia-nombre"
-               aria-describedby="agencia-ubicacion agencia-direccion" tabindex="-1" hidden>
-            <div class="selected-details">
-              <span class="selected-marker" aria-hidden="true"></span>
-              <div>
-                <p id="agencia-nombre" class="selected-name"></p>
+            <div id="agencia-elegida" class="selected-agency" role="group" aria-labelledby="agencia-nombre"
+                 aria-describedby="agencia-ubicacion agencia-direccion" tabindex="-1" hidden>
+              <div class="selected-details">
+                <div class="selected-head">
+                  <p id="agencia-nombre" class="selected-name"></p>
+                  <p id="agencia-modalidad" class="agency-mode"></p>
+                </div>
                 <p id="agencia-ubicacion" class="agency-location"></p>
                 <p id="agencia-direccion" class="agency-address"></p>
-                <p id="agencia-referencia" class="agency-address" hidden><strong>Referencia</strong> <span></span></p>
-                <p id="agencia-modalidad" class="agency-mode"></p>
+                <p id="agencia-referencia" class="agency-address agency-reference" hidden><strong>Referencia</strong> <span></span></p>
+              </div>
+              <div class="agency-actions">
+                <button id="cambiar-agencia" type="button" class="text-button">Cambiar agencia</button>
+                <a id="agencia-mapa" class="text-button map-link" target="_blank" rel="noopener noreferrer"
+                   aria-label="Ver mapa de la agencia en Google Maps" hidden><i class="icon pin-icon" aria-hidden="true"></i>Ver mapa</a>
               </div>
             </div>
-            <div class="agency-actions">
-              <button id="cambiar-agencia" type="button" class="text-button">Cambiar agencia</button>
-              <a id="agencia-mapa" class="text-button map-link" target="_blank" rel="noopener noreferrer"
-                 aria-label="Ver mapa de la agencia en Google Maps" hidden>Ver mapa</a>
-            </div>
-          </div>
-        </section>
+          </section>
 
-        <section class="card" aria-labelledby="titulo-destinatario">
-          <div class="card-heading">
-            <span class="card-icon" aria-hidden="true"><i class="icon icon-person"></i></span>
-            <h2 id="titulo-destinatario">Persona que recoge</h2>
-          </div>
-          <div class="fields">
-            <div>
-              <label for="nombre">Nombres y apellidos</label>
-              <div class="field-control">
-                <input id="nombre" type="text" autocomplete="name" autocapitalize="words" maxlength="120" placeholder="Escribe los nombres y apellidos" required>
-                <span class="field-check" aria-hidden="true" hidden></span>
-                <span class="field-status" role="status"></span>
-              </div>
-            </div>
-            <div class="fields-inline">
+          <section id="paso-persona" class="step" aria-labelledby="titulo-destinatario">
+            <h2 id="titulo-destinatario" class="step-title"><span class="step-mark" aria-hidden="true"><b>2</b><i class="icon check-icon"></i></span>Persona que recoge</h2>
+            <div class="fields">
               <div>
-                <label for="dni">Documento (DNI, CE o RUC)</label>
+                <label class="field" for="nombre">Nombres y apellidos</label>
                 <div class="field-control">
-                  <input id="dni" type="text" inputmode="numeric" maxlength="11" pattern="[0-9]{8,9}|[0-9]{11}" placeholder="Solo dígitos"
-                         title="Ingresa 8 dígitos para DNI, 9 para carné de extranjería u 11 para RUC" required>
-                  <span class="field-check" aria-hidden="true" hidden></span>
+                  <input id="nombre" type="text" autocomplete="name" autocapitalize="words" maxlength="120" placeholder="Escribe los nombres y apellidos" required>
+                  <span class="field-check" aria-hidden="true" hidden><i class="icon check-icon"></i></span>
                   <span class="field-status" role="status"></span>
                 </div>
-                <p class="field-hint" hidden></p>
               </div>
-              <div>
-                <label for="celular">Celular</label>
-                <div class="field-control">
-                  <input id="celular" type="tel" autocomplete="tel-national" inputmode="numeric" maxlength="9" pattern="9[0-9]{8}" placeholder="9 dígitos"
-                         title="Ingresa 9 dígitos. El número empieza con 9" required>
-                  <span class="field-check" aria-hidden="true" hidden></span>
-                  <span class="field-status" role="status"></span>
+              <div class="fields-inline">
+                <div>
+                  <label class="field" for="dni">Documento</label>
+                  <div class="field-control">
+                    <input id="dni" type="text" inputmode="numeric" maxlength="11" pattern="[0-9]{8,9}|[0-9]{11}" placeholder="DNI, CE o RUC"
+                           title="Ingresa 8 dígitos para DNI, 9 para carné de extranjería u 11 para RUC" required>
+                    <span class="field-check" aria-hidden="true" hidden><i class="icon check-icon"></i></span>
+                    <span class="field-status" role="status"></span>
+                  </div>
+                  <p class="field-hint" hidden></p>
                 </div>
-                <p class="field-hint" hidden></p>
+                <div>
+                  <label class="field" for="celular">Celular</label>
+                  <div class="field-control">
+                    <input id="celular" type="tel" autocomplete="tel-national" inputmode="numeric" maxlength="9" pattern="9[0-9]{8}" placeholder="9 dígitos"
+                           title="Ingresa 9 dígitos. El número empieza con 9" required>
+                    <span class="field-check" aria-hidden="true" hidden><i class="icon check-icon"></i></span>
+                    <span class="field-status" role="status"></span>
+                  </div>
+                  <p class="field-hint" hidden></p>
+                </div>
               </div>
             </div>
-          </div>
-          <div class="form-actions">
-            <button id="revisar" type="submit" class="primary-button"><i class="icon icon-document" aria-hidden="true"></i> Ver resumen</button>
-          </div>
-        </section>
-      </div>
-    </form>
+          </section>
 
-    <dialog id="revision" aria-labelledby="titulo-revision" aria-describedby="instrucciones-revision">
-      <div class="review-content">
-        <header class="review-header">
-          <h2 id="titulo-revision">Resumen de envío</h2>
-          <img src="shalom-logo.svg" alt="Shalom" width="96" height="10">
-        </header>
-        <div class="review-details">
-          <section class="review-panel review-destination" aria-labelledby="resumen-destino-titulo">
-            <h3 id="resumen-destino-titulo"><i class="icon icon-pin" aria-hidden="true"></i> Agencia de destino</h3>
-            <p id="resumen-agencia" class="review-value"></p>
-            <dl class="review-list">
-              <div><dt>Ubicación</dt><dd id="resumen-ubicacion"></dd></div>
-              <div><dt>Dirección</dt><dd id="resumen-direccion"></dd></div>
-              <div><dt>Modalidad</dt><dd id="resumen-modalidad"></dd></div>
-              <div id="resumen-referencia" hidden><dt>Referencia</dt><dd></dd></div>
-            </dl>
-          </section>
-          <section class="review-panel" aria-labelledby="resumen-persona-titulo">
-            <h3 id="resumen-persona-titulo"><i class="icon icon-person" aria-hidden="true"></i> Persona que recoge</h3>
-            <p id="resumen-nombre" class="review-value"></p>
-            <dl class="review-list review-contact">
-              <div><dt id="resumen-tipo-documento"></dt><dd id="resumen-dni"></dd></div>
-              <div><dt>Celular</dt><dd id="resumen-celular"></dd></div>
-            </dl>
-          </section>
+          <button id="revisar" type="submit" class="submit"><span>Revisar y confirmar</span><span class="submit-mark" aria-hidden="true"><i class="icon arrow-icon"></i></span></button>
+          <p class="submit-note"><i class="icon chat-icon" aria-hidden="true"></i>Te avisamos por WhatsApp cuando tu pedido salga.</p>
+        </form>
+      </main>
+
+      <footer class="main-foot">
+        <a href="/politica-de-privacidad/">Política de privacidad</a>
+        <p>Desarrollado por <a href="https://sivansolutions.com/" target="_blank" rel="noopener noreferrer">Sivan Solutions</a></p>
+      </footer>
+    </div>
+  </div>
+
+  <dialog id="revision" class="review" aria-labelledby="titulo-revision" aria-describedby="instrucciones-revision">
+    <div class="review-content">
+      <header class="review-head">
+        <img class="review-logo" src="/panel/yiwu-logo-192.webp" width="192" height="192" alt="">
+        <h2 id="titulo-revision">Revisa tu etiqueta</h2>
+        <div class="review-mark" aria-hidden="true"><span class="label-code"></span><span id="codigo-etiqueta" class="review-code"></span><span class="label-stamp">Lista</span></div>
+      </header>
+      <section class="review-block" aria-labelledby="resumen-persona-titulo">
+        <h3 id="resumen-persona-titulo" class="review-key">Recoge</h3>
+        <p id="resumen-nombre" class="review-value"></p>
+        <dl class="review-list review-contact">
+          <div><dt id="resumen-tipo-documento"></dt><dd id="resumen-dni"></dd></div>
+          <div><dt>Celular</dt><dd id="resumen-celular"></dd></div>
+        </dl>
+      </section>
+      <section class="review-block" aria-labelledby="resumen-destino-titulo">
+        <h3 id="resumen-destino-titulo" class="review-key">Agencia Shalom</h3>
+        <p id="resumen-agencia" class="review-value"></p>
+        <dl class="review-list">
+          <div><dt>Ubicación</dt><dd id="resumen-ubicacion"></dd></div>
+          <div><dt>Dirección</dt><dd id="resumen-direccion"></dd></div>
+          <div id="resumen-referencia" hidden><dt>Referencia</dt><dd></dd></div>
+          <div><dt>Modalidad</dt><dd id="resumen-modalidad"></dd></div>
+        </dl>
+      </section>
+      <footer class="review-foot">
+        <p id="instrucciones-revision" class="review-check">Revisa la agencia y quién recoge antes de confirmar.</p>
+        <p class="review-consent">Al confirmar, aceptas que YIWU Center te avise por WhatsApp cuando tu pedido salga.</p>
+        <p id="estado-pedido" class="review-status" role="status" hidden></p>
+        <div class="review-actions">
+          <button id="confirmar-pedido" type="button" class="submit"><span>Confirmar pedido</span><span class="submit-mark" aria-hidden="true"><i class="icon arrow-icon"></i><i class="submit-spinner"></i></span></button>
+          <a id="abrir-whatsapp" class="submit" hidden><span>Abrir WhatsApp</span><span class="submit-mark" aria-hidden="true"><i class="icon chat-icon"></i></span></a>
+          <button id="editar" type="button" class="text-button">Volver a editar</button>
         </div>
-        <footer class="review-footer">
-          <p id="instrucciones-revision" class="review-note review-warning">
-            <span aria-hidden="true">⚠️</span>
-            <span>Antes de confirmar, revisa la dirección de la agencia y los datos de la persona que recoge.</span>
-          </p>
-          <p class="review-note review-consent">Al confirmar, aceptas que YIWU Center te avise por WhatsApp cuando tu pedido salga.</p>
-          <p id="estado-pedido" class="review-note" role="status" hidden></p>
-          <div class="review-actions">
-            <button id="confirmar-pedido" type="button" class="primary-button"><i class="icon icon-chat" aria-hidden="true"></i> <span>Confirmar pedido</span></button>
-            <a id="abrir-whatsapp" class="primary-button" hidden><i class="icon icon-chat" aria-hidden="true"></i> <span>Abrir WhatsApp</span></a>
-            <button id="editar" type="button" class="text-button">Volver a editar</button>
-          </div>
-        </footer>
-      </div>
-    </dialog>
-  </main>
-  <footer class="site-credit">
-    <a href="/politica-de-privacidad/">Política de privacidad</a>
-    <p>Desarrollado por <a href="https://sivansolutions.com/" target="_blank" rel="noopener noreferrer">Sivan Solutions</a></p>
-  </footer>
+      </footer>
+    </div>
+  </dialog>
 </body>
 </html>

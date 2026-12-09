@@ -22,6 +22,7 @@ const editButton = document.getElementById('editar');
 const whatsappLink = document.getElementById('abrir-whatsapp');
 const whatsappLabel = whatsappLink.querySelector('span');
 const orderStatus = document.getElementById('estado-pedido');
+const labelCode = document.getElementById('codigo-etiqueta');
 const summaryDocumentType = document.getElementById('resumen-tipo-documento');
 const summaryFields = Object.fromEntries(['agencia', 'ubicacion', 'direccion', 'modalidad', 'nombre', 'dni', 'celular']
   .map(field => [field, document.getElementById(`resumen-${field}`)]));
@@ -90,6 +91,7 @@ function selectAgency(agency, via) {
   mapLink.hidden = !agency.map;
   finder.hidden = true;
   selection.hidden = false;
+  updateLabel();
   selection.focus();
 }
 
@@ -243,6 +245,7 @@ function bindFieldCheck(input) {
   function updateCheck() {
     if (input === nameInput) verifyName();
     const valid = completed && input.validity.valid;
+    control.classList.toggle('is-valid', valid);
     if (check.hidden === !valid) return;
     check.hidden = !valid;
     status.textContent = valid ? `Campo válido: ${input.labels[0].textContent.trim()}.` : '';
@@ -309,6 +312,110 @@ document.getElementById('cambiar-agencia').addEventListener('click', () => {
 [dniInput, phoneInput].forEach(bindDigitLimit);
 [nameInput, dniInput, phoneInput].forEach(bindFieldCheck);
 
+// Etiqueta en vivo: la caja de la izquierda muestra lo que el cliente va llenando (solo visual).
+const shipLabel = document.getElementById('etiqueta');
+const labelCount = document.getElementById('etiqueta-cuenta');
+const labelParts = Object.fromEntries([...shipLabel.querySelectorAll('[data-etiqueta]')]
+  .map(part => [part.dataset.etiqueta, part]));
+const agencyStep = document.getElementById('paso-agencia');
+const personStep = document.getElementById('paso-persona');
+const shortDocument = { 8: 'DNI', 9: 'CE', 11: 'RUC' };
+const labelInputs = { nombre: nameInput, documento: dniInput, celular: phoneInput };
+let labelReady = {};
+const dock = document.querySelector('.label-dock');
+const dockText = dock.querySelector('.dock-text');
+const dockPips = [...dock.querySelectorAll('[data-dato]')];
+let writingPart = null;
+
+// El avance fijo muestra lo que se está escribiendo, así la etiqueta se ve llenarse aunque la caja quede arriba.
+function updateDock() {
+  const writing = Boolean(writingPart) && !labelParts[writingPart].classList.contains('is-empty');
+  dockText.textContent = writing ? labelParts[writingPart].textContent : labelCount.textContent;
+}
+
+function setLabelPart(part, text) {
+  const element = labelParts[part];
+  element.textContent = text || element.dataset.vacio;
+  element.classList.toggle('is-empty', !text);
+}
+
+function inkLabelPart(part) {
+  const element = labelParts[part];
+  element.classList.remove('is-inked');
+  void element.offsetWidth;
+  element.classList.add('is-inked');
+}
+
+function updateLabel() {
+  const dni = dniInput.value;
+  const phone = phoneInput.value;
+  setLabelPart('nombre', nameInput.value.trim().replace(/\s+/g, ' '));
+  setLabelPart('documento', dni && `${shortDocument[dni.length] ?? 'Doc.'} ${dni}`);
+  setLabelPart('celular', phone && `Cel. ${phone.replace(/(\d{3})(?=\d)/g, '$1 ')}`);
+  setLabelPart('agencia', selectedAgency?.name);
+  setLabelPart('direccion', selectedAgency?.street);
+  setLabelPart('lugar', selectedAgency?.place);
+  setLabelPart('modalidad', selectedAgency && modeLabels[selectedAgency.via]);
+  labelParts.modalidad.dataset.via = selectedAgency?.via ?? '';
+
+  const ready = {
+    agencia: Boolean(selectedAgency),
+    nombre: Boolean(nameInput.value.trim()) && nameInput.validity.valid,
+    documento: dniInput.validity.valid,
+    celular: phoneInput.validity.valid,
+  };
+  for (const part of Object.keys(ready)) {
+    if (ready[part] && !labelReady[part]) inkLabelPart(part);
+  }
+  labelReady = ready;
+  const total = Object.values(ready).filter(Boolean).length;
+  const complete = total === 4;
+  labelCount.textContent = complete ? 'Lista para confirmar' : `Tu etiqueta · ${total} de 4 datos`;
+  labelCount.parentElement.classList.toggle('is-ready', complete);
+  shipLabel.classList.toggle('is-ready', complete);
+  updateDock();
+  dock.classList.toggle('is-ready', complete);
+  for (const pip of dockPips) pip.classList.toggle('is-ready', ready[pip.dataset.dato]);
+  agencyStep.classList.toggle('is-done', ready.agencia);
+  personStep.classList.toggle('is-done', ready.nombre && ready.documento && ready.celular);
+}
+
+for (const [part, input] of Object.entries(labelInputs)) {
+  input.addEventListener('input', updateLabel);
+  input.addEventListener('focus', () => { writingPart = part; updateDock(); });
+  input.addEventListener('blur', () => { writingPart = null; updateDock(); });
+}
+document.getElementById('cambiar-agencia').addEventListener('click', updateLabel);
+updateLabel();
+
+// En una sola columna la caja queda arriba: cuando sale de la pantalla, el avance se fija en el borde superior.
+if ('IntersectionObserver' in window) {
+  new IntersectionObserver(([entry]) => {
+    dock.classList.toggle('is-docked', !entry.isIntersecting && entry.boundingClientRect.top < 0);
+  }).observe(document.querySelector('.parcel'));
+}
+
+// La caja se inclina con el mouse, como la escena del acceso.
+const shell = document.querySelector('.shell');
+const finePointer = matchMedia('(hover: hover) and (pointer: fine)');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let tiltFrame;
+shell.addEventListener('pointermove', event => {
+  if (!finePointer.matches || reducedMotion.matches || tiltFrame) return;
+  const { clientX, clientY } = event;
+  tiltFrame = requestAnimationFrame(() => {
+    tiltFrame = undefined;
+    const x = clientX / window.innerWidth - 0.5;
+    const y = clientY / window.innerHeight - 0.5;
+    shell.style.setProperty('--tilt-x', `${(-y * 6).toFixed(2)}deg`);
+    shell.style.setProperty('--tilt-y', `${(x * 9).toFixed(2)}deg`);
+  });
+});
+shell.addEventListener('pointerleave', () => {
+  shell.style.removeProperty('--tilt-x');
+  shell.style.removeProperty('--tilt-y');
+});
+
 form.addEventListener('submit', event => {
   event.preventDefault();
   if (!selectedAgency) {
@@ -334,7 +441,9 @@ form.addEventListener('submit', event => {
   showReference('resumen-referencia', selectedAgency.reference);
   if (nativeDialog) review.showModal();
   else review.setAttribute('open', '');
-  confirmButton.focus();
+  // En pantallas bajas la hoja se abre desde arriba: primero se lee la etiqueta, luego se baja a confirmar.
+  confirmButton.focus({ preventScroll: true });
+  review.scrollTop = 0;
 });
 
 function closeReview() {
@@ -348,6 +457,7 @@ function closeReview() {
     renderAgencies();
   }
   Object.values(summaryFields).forEach(field => { field.textContent = ''; });
+  labelCode.textContent = '';
   orderStatus.hidden = true;
   orderStatus.textContent = '';
   orderStatus.classList.remove('error');
@@ -446,6 +556,7 @@ confirmButton.addEventListener('click', async () => {
   }
 
   order.code = receipt.codigo;
+  labelCode.textContent = order.code;
   confirmButton.hidden = true;
   editButton.textContent = 'Cerrar';
   const advisorNumber = validNumber.test(receipt.numeroWhatsApp) ? receipt.numeroWhatsApp : linkedAdvisor();
