@@ -7,7 +7,7 @@
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; form-action 'none'; base-uri 'none'; object-src 'none'">
   <title>Pedidos de despacho | YIWU Center</title>
-  <link rel="icon" href="/yiwu-logo.jpg">
+  <link rel="icon" type="image/png" href="/panel/yiwu-icono-64.png">
   <link rel="stylesheet" href="/panel/panel.css">
   <script src="/panel/jszip.min.js" defer></script>
   <script src="/panel/panel.js" type="module"></script>
@@ -16,7 +16,7 @@
   <header id="barra-panel" class="topbar" hidden>
     <div class="container topbar-inner">
       <div class="topbar-context">
-        <div class="brand"><img src="/yiwu-logo.jpg" width="41" height="41" alt=""><strong>YIWU Center</strong></div>
+        <div class="brand"><img src="/panel/yiwu-logo-192.webp" width="41" height="41" alt=""><strong>YIWU Center</strong></div>
         <span class="topbar-section">Panel de operaciones</span>
       </div>
       <button id="salir" type="button" class="button ghost"><i class="icon logout-icon" aria-hidden="true"></i>Cerrar sesión</button>
@@ -28,35 +28,84 @@
     <noscript><p class="boot-message">Activa JavaScript para ingresar al panel.</p></noscript>
 
     <section id="acceso" class="login-shell" aria-labelledby="titulo-login" hidden>
+      <div class="login-visual">
+        <picture class="visual-media">
+          <source type="image/webp" srcset="/panel/almacen-800.webp 800w, /panel/almacen-1280.webp 1280w" sizes="(max-width: 52rem) 100vw, 55vw">
+          <img class="visual-photo" src="/panel/almacen.jpg" width="1280" height="853" alt="" decoding="async">
+        </picture>
+        <span class="visual-tint" aria-hidden="true"></span>
+        <header class="visual-bar">
+          <img class="visual-logo" src="/panel/yiwu-logo-192.webp" width="192" height="192" alt="YIWU Center">
+          <div class="visual-brand">
+            <p class="visual-name">YIWU Center</p>
+            <p class="visual-place"><span class="place-city">Lima <i aria-hidden="true"></i> Perú</span><span class="place-rule" aria-hidden="true"></span><span>Sistema integrado de despachos</span></p>
+          </div>
+        </header>
+        <div class="visual-stage" aria-hidden="true">
+          <div class="stage-tilt">
+            <svg class="esc" viewBox="0 0 1000 900" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" focusable="false"><defs>
+<clipPath id="esc-circulo" clipPathUnits="objectBoundingBox"><circle cx="0.5" cy="0.5" r="0.5"/></clipPath>
+<linearGradient id="esc-vidrio-t" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e9fff0" stop-opacity="0.44"/><stop offset="1" stop-color="#9fd9b0" stop-opacity="0.24"/></linearGradient>
+<linearGradient id="esc-vidrio-l" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d8f7e0" stop-opacity="0.42"/><stop offset="1" stop-color="#6fae84" stop-opacity="0.26"/></linearGradient>
+<linearGradient id="esc-vidrio-r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b6e7c3" stop-opacity="0.30"/><stop offset="1" stop-color="#3f7a55" stop-opacity="0.24"/></linearGradient>
+<linearGradient id="esc-panel" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e7fbec" stop-opacity="0.5"/><stop offset="0.6" stop-color="#a7d8b6" stop-opacity="0.32"/><stop offset="1" stop-color="#5f9c74" stop-opacity="0.28"/></linearGradient>
+<linearGradient id="esc-brillo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0.16"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></linearGradient>
+<linearGradient id="esc-kraft-t" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e6bd84"/><stop offset="1" stop-color="#d6a868"/></linearGradient>
+<linearGradient id="esc-kraft-l" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d7a462"/><stop offset="1" stop-color="#c08a4a"/></linearGradient>
+<linearGradient id="esc-kraft-r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b37b3f"/><stop offset="1" stop-color="#976431"/></linearGradient>
+<linearGradient id="esc-blanco-l" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e6ece6"/></linearGradient>
+<pattern id="esc-puntos" width="26" height="26" patternUnits="userSpaceOnUse"><circle cx="13" cy="13" r="1.4" fill="#d8f7c4" fill-opacity="0.22"/></pattern>
+</defs><g class="esc-capa esc-base"><polygon class="gl-l" points="51,538.3 551.5,827.3 551.5,844.3 51,555.3"/><polygon class="gl-r" points="949,597.8 551.5,827.3 551.5,844.3 949,614.8"/><polygon class="gl-t" points="448.5,308.8 949,597.8 551.5,827.3 51,538.3"/><line class="gl-edge gl-edge-lit" x1="51" y1="538.3" x2="551.5" y2="827.3"/><line class="gl-edge gl-edge-lit" x1="551.5" y1="827.3" x2="949" y2="597.8"/><line class="gl-edge" x1="448.5" y1="308.8" x2="949" y2="597.8"/><line class="gl-edge" x1="448.5" y1="308.8" x2="51" y2="538.3"/><line class="gl-edge gl-edge-dim" x1="51" y1="555.3" x2="551.5" y2="844.3"/><line class="gl-edge gl-edge-dim" x1="551.5" y1="844.3" x2="949" y2="614.8"/><line class="gl-edge gl-edge-lit" x1="551.5" y1="844.3" x2="551.5" y2="827.3"/><polygon class="gl-l" points="100.3,522.5 549.3,781.8 549.3,798.8 100.3,539.5"/><polygon class="gl-r" points="899.7,579.5 549.3,781.8 549.3,798.8 899.7,596.5"/><polygon class="gl-t" points="450.7,320.2 899.7,579.5 549.3,781.8 100.3,522.5"/><line class="gl-edge gl-edge-lit" x1="100.3" y1="522.5" x2="549.3" y2="781.8"/><line class="gl-edge gl-edge-lit" x1="549.3" y1="781.8" x2="899.7" y2="579.5"/><line class="gl-edge" x1="450.7" y1="320.2" x2="899.7" y2="579.5"/><line class="gl-edge" x1="450.7" y1="320.2" x2="100.3" y2="522.5"/><line class="gl-edge gl-edge-dim" x1="100.3" y1="539.5" x2="549.3" y2="798.8"/><line class="gl-edge gl-edge-dim" x1="549.3" y1="798.8" x2="899.7" y2="596.5"/><line class="gl-edge gl-edge-lit" x1="549.3" y1="798.8" x2="549.3" y2="781.8"/><g transform="matrix(0.7361 0.425 -0.7361 0.425 450.6799 320.225)"><rect class="grid-dots" width="610" height="476"/></g></g><g class="esc-capa esc-ruta"><path class="route-glow" d="M 246 595.6 L 327 642.4 L 404.3 597.8 L 477.9 640.3 L 573.6 585"/><path class="route-line" pathLength="100" d="M 246 595.6 L 327 642.4 L 404.3 597.8 L 477.9 640.3 L 573.6 585"/><path class="route-run" pathLength="100" d="M 246 595.6 L 327 642.4 L 404.3 597.8 L 477.9 640.3 L 573.6 585"/><ellipse class="route-node" cx="246" cy="595.6" rx="5.2" ry="3"/><ellipse class="route-node" cx="404.3" cy="597.8" rx="5.2" ry="3"/><ellipse class="route-node" cx="573.6" cy="585" rx="5.2" ry="3"/></g><g class="esc-capa esc-halos"><ellipse class="stage-halo" cx="669.3" cy="563.8" rx="155.5" ry="90.5"/><ellipse class="stage-halo" cx="290.2" cy="490.2" rx="181.5" ry="105.6"/><ellipse class="stage-halo" cx="246" cy="595.6" rx="114.1" ry="66.4"/></g><g class="esc-capa esc-paneles"><g transform="matrix(0.7361 -0.425 0 0.85 257.0799 181.25)"><rect class="pn" width="300" height="300" rx="14"/><rect class="pn-shine" width="300" height="126" rx="14"/><rect class="pn-edge" width="300" height="300" rx="14"/><rect class="ui-line ui-strong" x="28" y="30" width="120" height="12" rx="6"/><rect class="ui-line" x="28" y="58" width="180" height="9" rx="4.5"/><rect class="ui-line" x="28" y="80" width="150" height="9" rx="4.5"/><rect class="ui-tile" x="28" y="112" width="58" height="58" rx="10"/><path class="ui-glyph" d="M 41 128 l 16 -8 l 16 8 v 18 l -16 8 l -16 -8 z M 41 128 l 16 8 l 16 -8 M 57 136 v 18"/><rect class="ui-line ui-strong" x="100" y="124" width="130" height="10" rx="5"/><rect class="ui-line" x="100" y="146" width="96" height="9" rx="4.5"/><rect class="ui-line" x="28" y="196" width="210" height="9" rx="4.5"/><rect class="ui-line" x="28" y="218" width="170" height="9" rx="4.5"/></g><g transform="matrix(0.7361 -0.425 0 0.85 139.3004 328.3)"><rect class="pn" width="262" height="245" rx="14"/><rect class="pn-shine" width="262" height="102.89999999999999" rx="14"/><rect class="pn-edge" width="262" height="245" rx="14"/><rect class="ui-line ui-strong" x="28" y="30" width="140" height="11" rx="5.5"/><rect class="ui-line" x="28" y="56" width="96" height="9" rx="4.5"/><path class="ui-route" d="M 34 150 C 80 150, 90 108, 140 108 S 200 70, 236 66"/><circle class="ui-node" cx="34" cy="150" r="7"/><circle class="ui-node" cx="140" cy="108" r="7"/><circle class="ui-node" cx="236" cy="66" r="7"/><rect class="ui-line" x="28" y="186" width="190" height="9" rx="4.5"/><rect class="ui-line" x="28" y="208" width="130" height="9" rx="4.5"/></g></g><g class="esc-capa esc-mapa"><g transform="matrix(0.7361 0.425 0 0.85 663.419 65.65)"><rect class="pn" width="390" height="420" rx="14"/><rect class="pn-shine" width="390" height="176.4" rx="14"/><rect class="pn-edge" width="390" height="420" rx="14"/><g class="map-grid"><line x1="60" y1="40" x2="60" y2="380"/><line x1="120" y1="40" x2="120" y2="380"/><line x1="180" y1="40" x2="180" y2="380"/><line x1="240" y1="40" x2="240" y2="380"/><line x1="300" y1="40" x2="300" y2="380"/><line x1="20" y1="100" x2="370" y2="100"/><line x1="20" y1="170" x2="370" y2="170"/><line x1="20" y1="240" x2="370" y2="240"/><line x1="20" y1="310" x2="370" y2="310"/><path d="M 20 330 L 150 210 L 370 260"/><path d="M 90 40 L 210 380"/></g><rect class="ui-line ui-strong" x="30" y="30" width="130" height="11" rx="5.5"/><rect class="ui-line" x="250" y="30" width="90" height="9" rx="4.5"/><path class="map-route" d="M 60 330 L 60 250 L 180 250 L 180 150 L 300 150 L 300 90"/><circle class="map-node" cx="60" cy="330" r="9"/><circle class="map-node" cx="180" cy="250" r="8"/><circle class="map-node map-node-end" cx="300" cy="90" r="11"/><rect class="map-chip" x="250" y="300" width="110" height="34" rx="10"/><rect class="ui-line ui-strong" x="266" y="313" width="76" height="8" rx="4"/></g></g><g class="esc-capa esc-objetos"><polygon class="gl-l" points="93.7,493.2 285.1,603.7 285.1,641.1 93.7,530.6"/><polygon class="gl-r" points="477.9,492.4 285.1,603.7 285.1,641.1 477.9,529.8"/><polygon class="gl-t" points="286.5,381.9 477.9,492.4 285.1,603.7 93.7,493.2"/><line class="gl-edge gl-edge-lit" x1="93.7" y1="493.2" x2="285.1" y2="603.7"/><line class="gl-edge gl-edge-lit" x1="285.1" y1="603.7" x2="477.9" y2="492.4"/><line class="gl-edge" x1="286.5" y1="381.9" x2="477.9" y2="492.4"/><line class="gl-edge" x1="286.5" y1="381.9" x2="93.7" y2="493.2"/><line class="gl-edge gl-edge-dim" x1="93.7" y1="530.6" x2="285.1" y2="641.1"/><line class="gl-edge gl-edge-dim" x1="285.1" y1="641.1" x2="477.9" y2="529.8"/><line class="gl-edge gl-edge-lit" x1="285.1" y1="641.1" x2="285.1" y2="603.7"/><polygon class="kraft-l" points="183.5,361.5 293.9,425.2 293.9,537.4 183.5,473.6"/><polygon class="kraft-r" points="404.3,361.5 293.9,425.2 293.9,537.4 404.3,473.6"/><polygon class="kraft-t" points="293.9,297.7 404.3,361.5 293.9,425.2 183.5,361.5"/><g transform="matrix(0.7361 0.425 -0.7361 0.425 293.886 297.7)"><rect class="tape" x="0" y="53" width="150" height="44"/></g><g transform="matrix(0.7361 -0.425 0 0.85 293.886 425.2)"><rect class="tape-side" x="53" y="0" width="44" height="58"/></g><g transform="matrix(0.7361 0.425 0 0.85 183.4677 361.45)"><rect class="label" x="70" y="22" width="70" height="96" rx="6"/><circle class="logo-ring" cx="105" cy="50" r="21.400000000000002"/><image href="/panel/yiwu-logo-192.webp" x="85" y="30" width="40" height="40" clip-path="url(#esc-circulo)" preserveAspectRatio="xMidYMid slice"/><g class="barcode"><rect x="82" y="78" width="3" height="24"/><rect x="86" y="78" width="1.8" height="24"/><rect x="89" y="78" width="1.8" height="24"/><rect x="94" y="78" width="3" height="24"/><rect x="97" y="78" width="1.8" height="24"/><rect x="100" y="78" width="1.8" height="24"/><rect x="105" y="78" width="3" height="24"/><rect x="109" y="78" width="1.8" height="24"/><rect x="113" y="78" width="1.8" height="24"/><rect x="117" y="78" width="3" height="24"/><rect x="120" y="78" width="1.8" height="24"/></g><rect class="ui-line ui-dark" x="82" y="107" width="40" height="5" rx="2.5"/></g><polygon class="abc-l" points="111.3,438.8 159.9,466.9 159.9,523 111.3,494.9"/><polygon class="abc-r" points="208.5,438.8 159.9,466.9 159.9,523 208.5,494.9"/><polygon class="abc-t" points="159.9,410.8 208.5,438.8 159.9,466.9 111.3,438.8"/><g transform="matrix(0.7361 0.425 0 0.85 111.3278 438.8)"><text class="abc-letter" x="33" y="50" text-anchor="middle">A</text></g><g transform="matrix(0.7361 -0.425 0 0.85 159.9118 466.85)"><text class="abc-letter abc-dim" x="33" y="50" text-anchor="middle">B</text></g></g><g class="esc-capa esc-celular"><polygon class="ph-l" points="623.7,258.6 741.4,326.6 741.4,590.1 623.7,522.1"/><polygon class="ph-r" points="751.8,320.7 741.4,326.6 741.4,590.1 751.8,584.1"/><polygon class="ph-t" points="634,252.7 751.8,320.7 741.4,326.6 623.7,258.6"/><g transform="matrix(0.7361 0.425 0 0.85 623.6684 258.6)"><rect class="ph-body" width="160" height="310" rx="24"/><rect class="ph-screen" x="8" y="8" width="144" height="294" rx="18"/><rect class="ph-head" x="8" y="8" width="144" height="104" rx="18"/><rect class="ph-head" x="8" y="70" width="144" height="42"/><circle class="logo-ring" cx="80" cy="62" r="36.38"/><image href="/panel/yiwu-logo-192.webp" x="46" y="28" width="68" height="68" clip-path="url(#esc-circulo)" preserveAspectRatio="xMidYMid slice"/><rect class="ph-row" x="18" y="126" width="124" height="42" rx="9"/><rect class="ph-thumb ph-thumb-0" x="26" y="133" width="28" height="28" rx="6"/><rect class="ui-line ui-dark" x="62" y="138" width="70" height="7" rx="3.5"/><rect class="ui-line ui-soft" x="62" y="152" width="44" height="6" rx="3"/><rect class="ph-row" x="18" y="176" width="124" height="42" rx="9"/><rect class="ph-thumb ph-thumb-1" x="26" y="183" width="28" height="28" rx="6"/><rect class="ui-line ui-dark" x="62" y="188" width="70" height="7" rx="3.5"/><rect class="ui-line ui-soft" x="62" y="202" width="44" height="6" rx="3"/><rect class="ph-row" x="18" y="226" width="124" height="42" rx="9"/><rect class="ph-thumb ph-thumb-2" x="26" y="233" width="28" height="28" rx="6"/><rect class="ui-line ui-dark" x="62" y="238" width="70" height="7" rx="3.5"/><rect class="ui-line ui-soft" x="62" y="252" width="44" height="6" rx="3"/><rect class="ph-cta" x="18" y="258" width="124" height="34" rx="9"/><path class="ph-check" d="M 70 275 l 6 6 l 13 -13"/></g></g><g class="esc-capa esc-aviso"><g transform="matrix(0.7361 0.425 0 0.85 692.8639 267.95)"><rect class="nt" width="170" height="64" rx="14"/><circle class="nt-ok" cx="34" cy="32" r="17"/><path class="nt-check" d="M 26 32 l 6 6 l 11 -12"/><rect class="ui-line ui-dark" x="62" y="22" width="84" height="8" rx="4"/><rect class="ui-line ui-soft" x="62" y="38" width="56" height="7" rx="3.5"/></g></g><g class="esc-capa esc-regalo"><polygon class="gift-l" points="482.3,581.6 558.9,625.8 558.9,707.4 482.3,663.2"/><polygon class="gift-r" points="635.4,581.6 558.9,625.8 558.9,707.4 635.4,663.2"/><polygon class="gift-t" points="558.9,537.4 635.4,581.6 558.9,625.8 482.3,581.6"/><g transform="matrix(0.7361 0.425 -0.7361 0.425 558.8897 537.4)"><rect class="ribbon" x="43" y="0" width="18" height="104"/><rect class="ribbon" x="0" y="43" width="104" height="18"/></g><g transform="matrix(0.7361 0.425 0 0.85 482.3331 581.6)"><rect class="ribbon" x="43" y="0" width="18" height="96"/></g><g transform="matrix(0.7361 -0.425 0 0.85 558.8897 625.8)"><rect class="ribbon-side" x="43" y="0" width="18" height="96"/></g><g class="bow" transform="translate(558.9 581.6)"><ellipse cx="-13" cy="-7" rx="15" ry="8" transform="rotate(-20)"/><ellipse cx="13" cy="-7" rx="15" ry="8" transform="rotate(20)"/><circle class="bow-knot" r="5.5"/></g></g></svg>
+            <p class="stage-chip"><span data-stage="recibido"><b>01</b>Recibido</span><span data-stage="preparado"><b>02</b>Preparado</span><span data-stage="enviado"><b>03</b>Enviado</span></p>
+            <div class="stage-clock"><span class="clock-label"><i></i>Hora de Lima</span><span class="clock-value"><b id="reloj-login">--:--</b><small id="reloj-segundos">:--</small></span></div>
+          </div>
+        </div>
+        <ol class="visual-steps" aria-label="Etapas de cada pedido">
+          <li data-stage="recibido">Recibido</li>
+          <li data-stage="preparado">Preparado</li>
+          <li data-stage="enviado">Enviado</li>
+        </ol>
+        <footer class="visual-foot">
+          <span>Envíos con</span>
+          <img src="/shalom-logo.svg" width="225" height="23" alt="Shalom">
+          <span class="visual-reach">Agencias en todo el Perú</span>
+        </footer>
+      </div>
       <div class="login-main">
+        <header class="main-bar">
+          <p class="main-tag"><i aria-hidden="true"></i>Panel de despachos</p>
+          <p class="main-status">
+            <span id="estado-red" class="net" data-online="true"><span class="net-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="texto-red" class="net-text">Conectado</span></span>
+            <span>Lima, Perú</span>
+            <time id="reloj-barra" class="main-clock">--:--:--</time>
+          </p>
+        </header>
         <div class="login-content">
-          <header class="login-heading">
-            <img class="login-brand" src="/yiwu-logo.jpg" width="144" height="144" alt="YIWU Center">
-            <p class="login-context">Panel de despachos</p>
-            <h1 id="titulo-login">Acceso a <span>YIWU</span></h1>
-            <p>Ingresa con tu cuenta para preparar y dar seguimiento a tus pedidos.</p>
-          </header>
-          <form id="login">
+          <h1 id="titulo-login" class="login-heading"><span class="sr-only">Acceso al panel de despachos de YIWU Center. </span><span id="saludo-login" class="login-greeting">Bienvenidos</span></h1>
+          <p class="login-lead">Inicia sesión para gestionar los despachos de YIWU&nbsp;Center.</p>
+          <form id="login" novalidate>
             <label class="field" for="usuario">Usuario</label>
-            <input id="usuario" name="usuario" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" placeholder="Nombre de usuario" required>
+            <div class="input-shell">
+              <input id="usuario" name="usuario" type="text" placeholder="Tu usuario" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" required>
+              <i class="icon person-icon input-icon" aria-hidden="true"></i>
+            </div>
             <label class="field" for="clave">Contraseña</label>
-            <div class="password-field">
-              <input id="clave" name="password" type="password" autocomplete="current-password" maxlength="512" required>
+            <div class="input-shell password-field">
+              <input id="clave" name="password" type="password" autocomplete="current-password" maxlength="512" aria-describedby="aviso-mayusculas" required>
               <button id="ver-clave" type="button" class="icon-button" aria-label="Mostrar contraseña"><i class="icon eye-icon" aria-hidden="true"></i></button>
             </div>
+            <p id="aviso-mayusculas" class="login-caps" aria-live="polite" hidden><i class="icon caps-icon" aria-hidden="true"></i>Bloq Mayús activado</p>
             <p id="error-login" class="notice error" role="alert" hidden></p>
             <button id="ingresar" type="submit" class="button primary login-submit">
-              <span class="login-submit-label">Ingresar</span><i class="icon arrow-icon" aria-hidden="true"></i><i class="login-spinner" aria-hidden="true"></i>
+              <span class="login-submit-label">Ingresar</span>
+              <span class="login-submit-mark" aria-hidden="true"><i class="icon arrow-icon"></i><i class="login-spinner"></i></span>
             </button>
             <p id="estado-login" class="sr-only" role="status"></p>
           </form>
-          <aside class="security-note" aria-label="Seguridad del acceso">
-            <i class="icon lock-icon" aria-hidden="true"></i>
-            <div><strong>Acceso privado</strong><p id="seguridad">Reservado a la cuenta autorizada de YIWU.</p></div>
-          </aside>
+          <p class="security-note"><i class="icon lock-icon" aria-hidden="true"></i><span id="seguridad">Acceso privado</span></p>
         </div>
+        <footer class="main-foot"><span>Desarrollado por</span><a href="https://sivansolutions.com/" target="_blank" rel="noopener noreferrer">Sivan Solutions</a></footer>
       </div>
-      <footer class="site-credit login-credit">Desarrollado por <a href="https://sivansolutions.com/" target="_blank" rel="noopener noreferrer">Sivan Solutions</a></footer>
     </section>
 
     <section id="panel" class="container workspace" aria-labelledby="titulo-panel" hidden>

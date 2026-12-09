@@ -151,7 +151,7 @@ const orderStage = order => order.despachado_en ? 'enviado' : hasPackage(order) 
 const hasFilter = () => Boolean(search.value.trim() || regionFilter.value || channelFilter.value || modalityFilter.value || filterStage || filterDate.period);
 
 if (window.location.protocol === 'https:') {
-  byId('seguridad').textContent = 'Conexión cifrada y acceso reservado a la cuenta autorizada de YIWU.';
+  byId('seguridad').textContent = 'Acceso privado · Conexión cifrada';
 }
 
 function setPasswordVisible(visible) {
@@ -160,6 +160,71 @@ function setPasswordVisible(visible) {
   showPassword.querySelector('.icon').classList.toggle('eye-off-icon', visible);
 }
 showPassword.addEventListener('click', () => setPasswordVisible(password.type === 'password'));
+
+// Avisa si Bloq Mayús está activado mientras se escribe la contraseña.
+const capsHint = byId('aviso-mayusculas');
+const updateCapsHint = event => { if (event.getModifierState) capsHint.hidden = !event.getModifierState('CapsLock'); };
+password.addEventListener('keydown', updateCapsHint);
+password.addEventListener('keyup', updateCapsHint);
+password.addEventListener('blur', () => { capsHint.hidden = true; });
+
+// Saludo según la hora de Lima.
+const limaHour = new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: 'America/Lima' });
+function greetLogin() {
+  const hour = Number(limaHour.format(new Date()));
+  const greeting = hour >= 5 && hour < 12 ? 'Buenos días' : hour >= 12 && hour < 19 ? 'Buenas tardes' : 'Buenas noches';
+  byId('saludo-login').textContent = greeting;
+}
+greetLogin();
+
+// Movimiento del acceso: la escena se inclina con el mouse y la hora de Lima corre en vivo.
+const loginShell = byId('acceso');
+const limaClock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZone: 'America/Lima' });
+const finePointer = matchMedia('(hover: hover) and (pointer: fine)');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let loginClockTimer;
+let tiltFrame;
+function tickLoginClock() {
+  const [hours, minutes, seconds] = limaClock.format(new Date()).split(':');
+  byId('reloj-login').textContent = `${hours}:${minutes}`;
+  byId('reloj-segundos').textContent = `:${seconds}`;
+  byId('reloj-barra').textContent = `${hours}:${minutes}:${seconds}`;
+}
+// Estado de la conexión en la barra del acceso.
+function updateNetworkStatus() {
+  const online = navigator.onLine !== false;
+  byId('estado-red').dataset.online = String(online);
+  byId('texto-red').textContent = online ? 'Conectado' : 'Sin conexión';
+}
+updateNetworkStatus();
+window.addEventListener('online', updateNetworkStatus);
+window.addEventListener('offline', updateNetworkStatus);
+function startLoginMotion() {
+  tickLoginClock();
+  clearInterval(loginClockTimer);
+  loginClockTimer = setInterval(tickLoginClock, 1000);
+}
+function stopLoginMotion() {
+  clearInterval(loginClockTimer);
+  loginClockTimer = undefined;
+  loginShell.style.removeProperty('--tilt-x');
+  loginShell.style.removeProperty('--tilt-y');
+}
+loginShell.addEventListener('pointermove', event => {
+  if (!finePointer.matches || reducedMotion.matches || tiltFrame) return;
+  const { clientX, clientY } = event;
+  tiltFrame = requestAnimationFrame(() => {
+    tiltFrame = undefined;
+    const x = clientX / window.innerWidth - 0.5;
+    const y = clientY / window.innerHeight - 0.5;
+    loginShell.style.setProperty('--tilt-x', `${(-y * 6).toFixed(2)}deg`);
+    loginShell.style.setProperty('--tilt-y', `${(x * 9).toFixed(2)}deg`);
+  });
+});
+loginShell.addEventListener('pointerleave', () => {
+  loginShell.style.removeProperty('--tilt-x');
+  loginShell.style.removeProperty('--tilt-y');
+});
 
 function status(id, message = '', error = false) {
   const text = byId(id);
@@ -234,7 +299,10 @@ function setLogin(message = '') {
   status('error-login', message, true);
   panel.hidden = true;
   topbar.hidden = true;
+  greetLogin();
+  document.body.classList.add('en-acceso');
   byId('acceso').hidden = false;
+  startLoginMotion();
   updateFeed();
   updateSelection();
 }
@@ -747,6 +815,8 @@ async function loadOrders(target = null, change = '') {
     appendOrders(data.pedidos);
     status('estado-inicial');
     byId('acceso').hidden = true;
+    document.body.classList.remove('en-acceso');
+    stopLoginMotion();
     topbar.hidden = false;
     panel.hidden = false;
   } catch (error) {
@@ -1054,9 +1124,21 @@ async function saveBatch(action, batch, notify = false) {
   }
 }
 
+// Validación propia: mensaje en español junto al formulario y foco en el primer campo vacío.
+login.addEventListener('input', event => event.target.removeAttribute('aria-invalid'));
 login.addEventListener('submit', async event => {
   event.preventDefault();
   if (loginSubmit.disabled) return;
+  const { usuario, password } = login.elements;
+  usuario.removeAttribute('aria-invalid');
+  password.removeAttribute('aria-invalid');
+  const emptyField = !usuario.value.trim() ? usuario : !password.value ? password : null;
+  if (emptyField) {
+    emptyField.setAttribute('aria-invalid', 'true');
+    status('error-login', emptyField === usuario ? 'Escribe tu usuario.' : 'Escribe tu contraseña.', true);
+    emptyField.focus();
+    return;
+  }
   const label = loginSubmit.querySelector('.login-submit-label');
   const liveStatus = byId('estado-login');
   loginSubmit.disabled = true;
@@ -1069,6 +1151,7 @@ login.addEventListener('submit', async event => {
     await api('sesion', { method: 'POST', body: JSON.stringify(credentials) });
     login.reset();
     setPasswordVisible(false);
+    capsHint.hidden = true;
     await loadOrders();
   } catch (error) {
     status('error-login', error.message, true);
