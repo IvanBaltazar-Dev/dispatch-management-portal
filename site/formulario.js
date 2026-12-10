@@ -416,6 +416,41 @@ shell.addEventListener('pointerleave', () => {
   shell.style.removeProperty('--tilt-y');
 });
 
+// En celular el teclado tapa la mitad de abajo y la lista de agencias quedaba escondida bajo la caja:
+// al buscar, el buscador sube al borde de arriba y la lista se recorta para terminar antes del teclado.
+const singleColumn = matchMedia('(max-width: 56rem)');
+let revealTimer;
+function revealResults() {
+  if (!singleColumn.matches || document.activeElement !== search) return;
+  const viewport = window.visualViewport;
+  const viewTop = viewport ? viewport.offsetTop : 0;
+  const viewHeight = viewport ? viewport.height : window.innerHeight;
+  // Queda justo bajo el avance fijo de arriba; el título del paso se esconde entero detrás, sin quedar cortado.
+  const gap = dock.offsetHeight + 6;
+  const finderTop = finder.getBoundingClientRect().top - viewTop;
+  if (finderTop < gap - 4 || finderTop > gap + 24) {
+    window.scrollBy({ top: finderTop - gap, behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+  }
+  if (results.hidden) return;
+  const listTop = gap + results.getBoundingClientRect().top - finder.getBoundingClientRect().top;
+  const room = Math.floor(viewHeight - listTop - 12);
+  const fullHeight = 16 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+  if (room >= fullHeight) results.style.removeProperty('max-height');
+  else results.style.setProperty('max-height', `${Math.max(150, room)}px`);
+  scrollHint.hidden = results.scrollHeight <= results.clientHeight;
+}
+function revealSoon(delay) {
+  clearTimeout(revealTimer);
+  revealTimer = setTimeout(revealResults, delay);
+}
+search.addEventListener('input', revealResults);
+// El teclado tarda en abrirse: se vuelve a medir cuando termina de cambiar el alto visible.
+search.addEventListener('focus', () => revealSoon(350));
+window.visualViewport?.addEventListener('resize', () => {
+  if (document.activeElement === search) revealSoon(120);
+  else results.style.removeProperty('max-height');
+});
+
 form.addEventListener('submit', event => {
   event.preventDefault();
   if (!selectedAgency) {
